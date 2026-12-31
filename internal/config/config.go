@@ -56,7 +56,9 @@ type Mise struct {
 }
 
 type Brew struct {
-	API string `toml:"api"` // formula.json URL (official or a mirror)
+	// Enabled uses the Homebrew formula index for discovery (default: Linux/macOS; off on Windows where Scoop is the native source).
+	Enabled bool   `toml:"enabled"`
+	API     string `toml:"api"` // formula.json URL (official or a mirror)
 }
 
 type Scoop struct {
@@ -91,7 +93,7 @@ type Web struct {
 func Default() Config {
 	return Config{
 		Mise: Mise{Repo: "jdx/mise"},
-		Brew: Brew{API: "https://formulae.brew.sh/api/formula.json"},
+		Brew: Brew{Enabled: runtime.GOOS != "windows", API: "https://formulae.brew.sh/api/formula.json"},
 		Scoop: Scoop{
 			Buckets: []string{"main", "extras", "versions", "java", "nerd-fonts"},
 			Enabled: runtime.GOOS == "windows",

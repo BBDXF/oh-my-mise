@@ -12,6 +12,7 @@ version = ""        # pin a mise release tag (e.g. "v2026.12.22"); empty = lates
 # MISE_JOBS = "4"
 
 [brew]
+# enabled = true   # use the Homebrew index for discovery (default: true on Linux/macOS, false on Windows)
 api = "https://formulae.brew.sh/api/formula.json"   # index used for discovery only
 
 [scoop]

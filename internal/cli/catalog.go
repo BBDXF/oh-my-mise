@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
 	"github.com/BBDXF/oh-my-mise/internal/mise"
@@ -18,6 +19,10 @@ func updateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if !cfg.Brew.Enabled {
+				fmt.Fprintln(c.OutOrStdout(), "brew index disabled (brew.enabled=false); nothing to update")
+				return nil
+			}
 			b := source.NewBrew(cfg.Brew.API)
 			fmt.Fprintln(c.OutOrStdout(), "downloading", b.API)
 			return b.Update(c.Context())
@@ -28,18 +33,34 @@ func updateCmd() *cobra.Command {
 func searchCmd() *cobra.Command {
 	var limit int
 	cmd := &cobra.Command{
-		Use: "search <query>", Short: "Search indexes (currently: brew)", Args: cobra.ExactArgs(1),
+		Use: "search <query>", Short: "Search mise (registry, aqua, installed plugins such as scoop) and the brew index", Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, a []string) error {
 			cfg, err := config.Load()
 			if err != nil {
 				return err
 			}
+			w := c.OutOrStdout()
+			if m, err := mise.Command(c.Context(), cfg, "search", a[0]); err == nil {
+				if out, err := m.Output(); err == nil {
+					n := 0
+					for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+						if f := strings.Fields(line); len(f) > 0 && n < limit {
+							fmt.Fprintf(w, "mise  %s\n", f[0])
+							n++
+						}
+					}
+				}
+			}
+			if !cfg.Brew.Enabled {
+				return nil
+			}
 			ps, err := source.NewBrew(cfg.Brew.API).Search(c.Context(), a[0], limit)
 			if err != nil {
-				return err
+				fmt.Fprintln(c.ErrOrStderr(), "note:", err)
+				return nil
 			}
 			for _, p := range ps {
-				fmt.Fprintf(c.OutOrStdout(), "brew  %-24s %-10s %s\n", p.Name, p.Version, p.Desc)
+				fmt.Fprintf(w, "brew  %-24s %-10s %s\n", p.Name, p.Version, p.Desc)
 			}
 			return nil
 		},
@@ -69,6 +90,9 @@ func infoCmd() *cobra.Command {
 			cfg, err := config.Load()
 			if err != nil {
 				return err
+			}
+			if !cfg.Brew.Enabled {
+				return fmt.Errorf("brew index disabled (set brew.enabled=true); use `omm install %s` to see mise/Scoop candidates", a[0])
 			}
 			p, ok := source.NewBrew(cfg.Brew.API).Get(a[0])
 			if !ok {
