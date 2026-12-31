@@ -39,11 +39,12 @@ func Path() string {
 }
 
 type Config struct {
-	Mise  Mise  `toml:"mise"`
-	Brew  Brew  `toml:"brew"`
-	Scoop Scoop `toml:"scoop"`
-	Net   Net   `toml:"net"`
-	Web   Web   `toml:"web"`
+	Mise   Mise   `toml:"mise"`
+	Brew   Brew   `toml:"brew"`
+	Scoop  Scoop  `toml:"scoop"`
+	System System `toml:"system"`
+	Net    Net    `toml:"net"`
+	Web    Web    `toml:"web"`
 }
 
 type Mise struct {
@@ -86,6 +87,13 @@ type Net struct {
 	Rewrite []string `toml:"rewrite"`
 }
 
+// System: search the OS package manager (apt/dnf/pacman/zypper/apk/winget) for discovery only.
+// omm never runs system installs (they need root); it prints the command instead.
+type System struct {
+	Enabled  bool     `toml:"enabled"`
+	Managers []string `toml:"managers"` // empty = auto-detect all present
+}
+
 type Web struct {
 	Listen string `toml:"listen"`
 }
@@ -111,7 +119,8 @@ func Default() Config {
 				"https://codeload.github.com/",
 			},
 		},
-		Web: Web{Listen: "127.0.0.1:7788"},
+		System: System{Enabled: true},
+		Web:    Web{Listen: "127.0.0.1:7788"},
 	}
 }
 

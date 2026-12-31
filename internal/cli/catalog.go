@@ -8,6 +8,7 @@ import (
 	"github.com/BBDXF/oh-my-mise/internal/mise"
 	"github.com/BBDXF/oh-my-mise/internal/resolve"
 	"github.com/BBDXF/oh-my-mise/internal/source"
+	"github.com/BBDXF/oh-my-mise/internal/system"
 	"github.com/spf13/cobra"
 )
 
@@ -51,6 +52,17 @@ func searchCmd() *cobra.Command {
 					}
 				}
 			}
+			if cfg.System.Enabled {
+				for _, m := range system.Detect(cfg.System.Managers) {
+					pk, err := m.Search(c.Context(), a[0], limit)
+					if err != nil {
+						continue
+					}
+					for _, p := range pk {
+						fmt.Fprintf(w, "%-5s %-24s %s\n", m.Name, p.Name, p.Desc)
+					}
+				}
+			}
 			if !cfg.Brew.Enabled {
 				return nil
 			}
@@ -74,11 +86,14 @@ func printCandidates(c *cobra.Command, cands []resolve.Candidate) {
 	for i, cd := range cands {
 		spec := cd.Spec
 		if spec == "" {
-			spec = "(none)"
+			spec = "(" + cd.Backend + ")"
 		}
 		fmt.Fprintf(w, " %d. %-34s confidence=%-3d supported=%v\n", i+1, spec, cd.Confidence, cd.Supported)
 		for _, n := range cd.Notes {
 			fmt.Fprintf(w, "      - %s\n", n)
+		}
+		if cd.Command != "" {
+			fmt.Fprintf(w, "      $ %s   (not run by omm)\n", cd.Command)
 		}
 	}
 }

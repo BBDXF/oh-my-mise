@@ -15,6 +15,7 @@ type Candidate struct {
 	Backend    string   // aqua | github | npm | pipx | cargo | scoop ...
 	Confidence int      // 0-100, higher is preferred
 	Notes      []string // e.g. "release has linux-x86_64 asset", "checksum available"
+	Command    string   // for non-mise candidates: the command the user should run themselves
 	Supported  bool     // false => shown as explanation only (source-only, needs scripts...)
 }
 

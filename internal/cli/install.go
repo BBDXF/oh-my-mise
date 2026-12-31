@@ -11,6 +11,7 @@ import (
 	"github.com/BBDXF/oh-my-mise/internal/mise"
 	"github.com/BBDXF/oh-my-mise/internal/resolve"
 	"github.com/BBDXF/oh-my-mise/internal/source"
+	"github.com/BBDXF/oh-my-mise/internal/system"
 	"github.com/spf13/cobra"
 )
 
@@ -81,7 +82,10 @@ func ask(c *cobra.Command, cands []resolve.Candidate) int {
 		return -1
 	}
 	fmt.Fprintf(c.OutOrStdout(), "\nInstall which? [%d] (number, or n to cancel): ", def)
-	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && strings.TrimSpace(line) == "" {
+		return -1 // EOF / non-interactive: never install without an explicit answer (use --yes or --pick)
+	}
 	line = strings.TrimSpace(strings.ToLower(line))
 	switch line {
 	case "":
@@ -133,6 +137,18 @@ func gather(c *cobra.Command, cfg config.Config, name string, check bool) ([]res
 			if !dup {
 				cd.Notes = append([]string{"via brew index upstream"}, cd.Notes...)
 				out = append(out, cd)
+			}
+		}
+	}
+	if cfg.System.Enabled {
+		for _, m := range system.Detect(cfg.System.Managers) {
+			pk, err := m.Search(c.Context(), name, 0)
+			if err != nil {
+				continue
+			}
+			for _, p := range system.Exact(pk, name) {
+				out = append(out, resolve.Candidate{Backend: "system:" + m.Name, Confidence: 20, Supported: false,
+					Command: m.InstallCommand(p.Name), Notes: []string{"OS package manager (" + m.Name + "): " + p.Desc}})
 			}
 		}
 	}

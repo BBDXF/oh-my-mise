@@ -22,6 +22,11 @@ buckets = ["main", "extras", "versions", "java", "nerd-fonts"]
 # [scoop.extra_buckets]
 # mybucket = "owner/repo"
 
+# Search the OS package manager for discovery only (omm never runs system installs; it prints the command).
+[system]
+enabled = true
+managers = []       # empty = auto-detect; or e.g. ["apt"] / ["pacman", "dnf"]
+
 # China-environment helpers. ALL OFF by default; they complement (never replace) your own proxy/VPN.
 [net]
 mirrors = false     # write mise url_replacements through a health-checked GitHub mirror
