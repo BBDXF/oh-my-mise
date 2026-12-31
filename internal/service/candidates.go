@@ -113,6 +113,9 @@ func scoopCandidate(cfg config.Config, p source.Package) resolve.Candidate {
 	cd := resolve.Candidate{Spec: "scoop:" + p.Name, Backend: "scoop", Confidence: 90, Supported: true,
 		Notes: []string{fmt.Sprintf("Scoop bucket %s, latest %s", e.Bucket, e.Version)}}
 	cd.Notes = append(cd.Notes, source.FlagNotes(e.Flags)...)
+	if len(e.Depends) > 0 {
+		cd.Notes = append(cd.Notes, "depends on "+strings.Join(e.Depends, ", ")+" (installed automatically; the bucket must be enabled)")
+	}
 	for _, f := range e.Flags {
 		if f == "hooks" && !cfg.Scoop.Hooks {
 			cd.Supported = false

@@ -61,6 +61,8 @@ function P.install(m, info, ctx, opts)
     local etos = manifest.as_list(manifest.arch_specific(m, "extract_to", key))
     file.mkdir(ctx.install_path)
     file.mkdir(ctx.download_path)
+    -- Scoop `depends`: installed first, inside this app's directory
+    local dep_rels = require("deps").install_all(m, ctx, opts.hooks, opts.dep_chain)
 
     local fnames = {}
     for i, raw in ipairs(urls) do
@@ -137,7 +139,7 @@ function P.install(m, info, ctx, opts)
     end
 
     local f = assert(io.open(file.join_path(ctx.install_path, ".omm-scoop.json"), "w"))
-    f:write(json.encode({ path_dirs = dirs, env_set = env_set, version = m.version, bucket = info and info.bucket }))
+    f:write(json.encode({ path_dirs = dirs, env_set = env_set, version = m.version, bucket = info and info.bucket, deps = dep_rels }))
     f:close()
 
     if not opts.helper then

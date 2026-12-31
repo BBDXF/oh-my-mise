@@ -43,6 +43,8 @@ type ScoopEntry struct {
 	Homepage string `json:"homepage,omitempty"`
 	// Flags describe what installing needs: "hooks" (PowerShell scripts), "inno", "msi", "7z" (needs 7-Zip), "nsis-or-sfx".
 	Flags []string `json:"flags,omitempty"`
+	// Depends are Scoop `depends` (installed automatically by the plugin into the app's own directory).
+	Depends []string `json:"depends,omitempty"`
 }
 
 // Scoop downloads all configured buckets up front and keeps a name/version index, so search and
@@ -218,6 +220,31 @@ type manifestLite struct {
 	Version     any    `json:"version"`
 	Description string `json:"description"`
 	Homepage    string `json:"homepage"`
+	Depends     any    `json:"depends"`
+}
+
+// ScoopDepends returns the dependency names of a manifest (string or array), minus what omm provides itself.
+func ScoopDepends(v any) []string {
+	var raw []string
+	switch d := v.(type) {
+	case string:
+		raw = []string{d}
+	case []any:
+		for _, x := range d {
+			if s, ok := x.(string); ok {
+				raw = append(raw, s)
+			}
+		}
+	}
+	var out []string
+	for _, n := range raw {
+		switch n[strings.LastIndex(n, "/")+1:] {
+		case "7zip", "innounp", "dark": // provided by omm
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // Reindex rebuilds index.json from the bucket directories already on disk (no download).
@@ -249,7 +276,7 @@ func (s *Scoop) buildIndex() error {
 			rel, _ := filepath.Rel(root, p)
 			out = append(out, ScoopEntry{
 				Name: strings.TrimSuffix(d.Name(), ".json"), Bucket: b.Name, Repo: b.Repo,
-				Rel: filepath.ToSlash(rel), Version: ver, Desc: m.Description, Homepage: m.Homepage, Flags: flags,
+				Rel: filepath.ToSlash(rel), Version: ver, Desc: m.Description, Homepage: m.Homepage, Flags: flags, Depends: ScoopDepends(m.Depends),
 			})
 			return nil
 		})

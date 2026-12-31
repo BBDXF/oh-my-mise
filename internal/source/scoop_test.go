@@ -101,3 +101,16 @@ func TestManifestFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestScoopDepends(t *testing.T) {
+	got := ScoopDepends([]any{"7zip", "main/curl", "versions/ffmpeg-shared-4.4.1", "innounp"})
+	if strings.Join(got, ",") != "main/curl,versions/ffmpeg-shared-4.4.1" {
+		t.Fatalf("%v", got)
+	}
+	if g := ScoopDepends("git"); len(g) != 1 || g[0] != "git" {
+		t.Fatalf("%v", g)
+	}
+	if ScoopDepends(nil) != nil {
+		t.Fatal("nil")
+	}
+}

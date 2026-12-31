@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -205,7 +206,7 @@ func infoCmd() *cobra.Command {
 						if e.Name == name {
 							shown = true
 							fmt.Fprintf(w, "scoop/%s  %s  %s\n  %s\n  homepage: %s\n", e.Bucket, e.Name, e.Version, e.Desc, e.Homepage)
-							for _, n := range source.FlagNotes(e.Flags) {
+							for _, n := range append(source.FlagNotes(e.Flags), depNote(e)...) {
 								fmt.Fprintf(w, "  - %s\n", n)
 							}
 						}
@@ -232,4 +233,11 @@ func infoCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "also check GitHub releases for matching assets (network)")
 	return cmd
+}
+
+func depNote(e source.ScoopEntry) []string {
+	if len(e.Depends) == 0 {
+		return nil
+	}
+	return []string{"depends on " + strings.Join(e.Depends, ", ") + " (installed automatically)"}
 }
