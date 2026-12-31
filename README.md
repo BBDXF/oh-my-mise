@@ -1,6 +1,6 @@
 # oh-my-mise
 
-> Make [mise](https://mise.jdx.dev) friendlier: one portable toolbox, more package sources, and working downloads in mainland China — without a VPN.
+> Make [mise](https://mise.jdx.dev) friendlier: one portable toolbox, more package sources, and optional network helpers for China environments.
 
 **oh-my-mise** is a cross-platform companion for mise: a Go CLI plus a Web GUI that bundles a portable mise
 and extends it with extra package sources, unified search and GitHub network acceleration.
@@ -8,7 +8,7 @@ and extends it with extra package sources, unified search and GitHub network acc
 ## Why
 
 - On Windows, [Scoop](https://scoop.sh) has the richest catalog; on Linux, mise is the best fit; Homebrew has ~7,000 Linux formulae.
-  There is no single tool that unifies them, and none of them work well in China without a proxy.
+  There is no single tool that unifies them, and in China environments their downloads are often slow or unreliable.
 - mise is extensible (vfox/Lua backend plugins) but has no Scoop or Homebrew source, and no friendly search/GUI.
 
 ## Goals
@@ -24,8 +24,10 @@ and extends it with extra package sources, unified search and GitHub network acc
 3. **Cross-platform CLI + Web GUI** (Go; native OS window later) that:
    - embeds a **portable mise** (isolated data/config/cache dirs, no system pollution) plus the two features above;
    - provides **unified search** across mise registry, aqua registry, Scoop buckets and the Homebrew index;
-   - provides **public GitHub proxy / hosts-IP support**: dynamic, health-checked mirror lists and DNS/IP
-     overrides, with checksum verification so third-party mirrors are not blindly trusted.
+   - offers **optional China-environment network support** (off by default, enable only if needed):
+     public GitHub proxy mirrors and hosts/IP overrides, with dynamic health-checked lists and checksum
+     verification so third-party mirrors are not blindly trusted. It complements, and does not replace,
+     whatever network setup (including a VPN/proxy) you already use.
 
 ## Roadmap
 
