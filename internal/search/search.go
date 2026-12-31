@@ -64,6 +64,7 @@ func Run(ctx context.Context, cfg config.Config, q string, opt Options, logf ref
 	}
 	if cfg.Aqua.Enabled {
 		known := registrySpecs(ctx, cfg) // aqua packages mise already lists under a short name
+		noVersion := map[string]bool{}
 		if ps, err := refresh.EnsureAqua(ctx, cfg, logf).Search(ctx, q, opt.Limit*2); err == nil {
 			n := 0
 			for _, p := range ps {
@@ -72,9 +73,12 @@ func Run(ctx context.Context, cfg config.Config, q string, opt Options, logf ref
 				}
 				n++
 				rows = append(rows, Row{"aqua", p.Name, "", p.Desc})
+				if ap, ok := p.Raw.(source.AquaPkg); ok && ap.Type == "http" {
+					noVersion[p.Name] = true // no GitHub release to query
+				}
 			}
 			if cfg.Aqua.Versions {
-				aquaVersions(ctx, cfg, rows)
+				aquaVersions(ctx, cfg, rows, noVersion)
 			}
 		}
 	}
@@ -192,12 +196,12 @@ const (
 // aquaVersions fills Row.Version of the "aqua" rows: from the version cache when fresh, otherwise (for the
 // first aquaLookups rows) with `mise latest aqua:<id>`, concurrently within a time budget. Failures just
 // leave the version empty (offline-tolerant); a stale cached value is used when the lookup fails.
-func aquaVersions(ctx context.Context, cfg config.Config, rows []Row) {
+func aquaVersions(ctx context.Context, cfg config.Config, rows []Row, skip map[string]bool) {
 	ttl := cfg.CacheTTL()
 	vc := source.LoadAquaVersions()
 	var todo []int
 	for i := range rows {
-		if rows[i].Source != "aqua" {
+		if rows[i].Source != "aqua" || skip[rows[i].Name] {
 			continue
 		}
 		v, fresh := vc.Get(rows[i].Name, ttl)

@@ -18,8 +18,9 @@ const DefaultAquaRegistry = "https://raw.githubusercontent.com/aquaproj/aqua-reg
 
 // AquaPkg is the compact entry kept in the cache.
 type AquaPkg struct {
-	ID      string   `json:"id"`   // aqua package id: "owner/repo" (or the explicit name)
-	Repo    string   `json:"repo"` // short name (repo name)
+	ID      string   `json:"id"`             // aqua package id: "owner/repo" (or the explicit name)
+	Repo    string   `json:"repo"`           // short name (repo name)
+	Type    string   `json:"type,omitempty"` // github_release | http (http packages have no GitHub release to ask for a version)
 	Desc    string   `json:"desc,omitempty"`
 	Aliases []string `json:"aliases,omitempty"`
 }
