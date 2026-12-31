@@ -1,0 +1,26 @@
+oh-my-mise (omm) - quick start / 快速开始
+=======================================
+
+Unzip anywhere and run. Nothing is installed system-wide; all data lives in the "omm-data" folder next to
+the program (delete that folder to use ~/.oh-my-mise instead, or set OMM_HOME).
+解压到任意位置即可使用。所有数据都在程序旁的 omm-data 目录里（删除该目录则改用 ~/.oh-my-mise，或设置 OMM_HOME）。
+
+1. Initialise (downloads the portable mise and the package indexes)  初始化
+     omm setup
+2. Search and install                                                搜索与安装
+     omm search ripgrep
+     omm install ripgrep
+3. Web GUI                                                          图形界面
+     omm gui            (native window; browser if the build has no web view)
+     omm serve          (Web server in the foreground, prints the login URL)
+4. Optional                                                          可选
+     omm path install   put omm and your tools on PATH (reversible: omm path uninstall)
+     omm daemon autostart print   start at login (show first, then `install`)
+     omm net enable mirrors       China-network helpers, off by default
+
+Config: omm-data/config.toml (all keys optional). `omm config show` prints the effective values.
+配置文件：omm-data/config.toml（所有项可选）。
+
+Windows: omm-gui.exe opens the GUI without a console window. It needs the WebView2 runtime
+(built into Windows 10/11; otherwise the browser is used).
+Linux GUI window needs libwebkit2gtk-4.1; without it the default browser is used.

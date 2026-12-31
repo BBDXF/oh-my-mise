@@ -1,0 +1,6 @@
+Third-party components shipped in or built into omm
+- 7-Zip (downloaded at run time from the official site, never bundled): LGPL-2.1 with unRAR restriction, https://www.7-zip.org/
+- usegelato/gelato PowerShell prelude (embedded in the mise-scoop plugin): MIT, see plugins/mise-scoop/NOTICE-gelato-LICENSE
+- webview/webview_go (native window on Linux/macOS builds with -tags gui): MIT, third_party/webview_go/LICENSE
+- jchv/go-webview2 (Windows native window): MIT
+- Go modules listed in go.mod keep their own licenses.
