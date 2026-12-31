@@ -37,6 +37,7 @@
     <button type="button" class="nav-item" data-tab="jobs">任务</button>
     <button type="button" class="nav-item" data-tab="status">状态与网络</button>
     <button type="button" class="nav-item" data-tab="config">配置</button>
+    <button type="button" class="nav-item" data-tab="guide">使用说明</button>
   </nav>
 
   <main class="main">
@@ -103,6 +104,15 @@
       <p class="state state-good" id="config-saved" hidden>已保存</p>
       <textarea id="config-text" class="config-editor" spellcheck="false" autocomplete="off"
                placeholder="加载中…" rows="24"></textarea>
+    </section>
+
+    <section class="tab" id="tab-guide" hidden>
+      <div class="toolbar">
+        <h2 class="tab-title">使用说明</h2>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="guide-refresh">重新加载</button>
+      </div>
+      <div id="guide-body"></div>
     </section>
 
   </main>

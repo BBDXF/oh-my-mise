@@ -7,14 +7,16 @@ import toolsScreen from './screens/tools.js';
 import jobsScreen from './screens/jobs.js';
 import statusScreen from './screens/status.js';
 import configScreen from './screens/config.js';
+import guideScreen from './screens/guide.js';
 
-const TABS = ['search', 'tools', 'jobs', 'status', 'config'];
+const TABS = ['search', 'tools', 'jobs', 'status', 'config', 'guide'];
 const screens = {
   search: searchScreen,
   tools: toolsScreen,
   jobs: jobsScreen,
   status: statusScreen,
   config: configScreen,
+  guide: guideScreen,
 };
 
 const nav = document.getElementById('nav');
