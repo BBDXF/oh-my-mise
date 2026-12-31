@@ -427,6 +427,9 @@ func (s *Server) jobEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fl.Flush()
+		if done {
+			continue // flush the final `end` event now instead of waiting for a wake-up
+		}
 		select {
 		case <-ch:
 		case <-r.Context().Done():

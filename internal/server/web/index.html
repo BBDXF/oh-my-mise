@@ -1,1 +1,107 @@
-<!doctype html><title>omm</title><p>placeholder
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oh-my-mise · 控制台</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+
+<div class="auth-banner" id="auth-banner" hidden>
+  未登录：请使用 <code>omm daemon status</code> 显示的链接打开（链接中带有令牌）。
+</div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">om</span>
+    <span class="brand-name">oh-my-mise</span>
+    <span class="brand-version" id="topbar-version"></span>
+  </div>
+  <div class="topbar-meta">
+    <span class="meta-label">OMM_HOME</span>
+    <code id="topbar-home" title=""></code>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="sidebar" id="nav" aria-label="页面导航">
+    <button type="button" class="nav-item is-active" data-tab="search">搜索 / 安装</button>
+    <button type="button" class="nav-item" data-tab="tools">已安装</button>
+    <button type="button" class="nav-item" data-tab="jobs">任务</button>
+    <button type="button" class="nav-item" data-tab="status">状态与网络</button>
+    <button type="button" class="nav-item" data-tab="config">配置</button>
+  </nav>
+
+  <main class="main">
+
+    <section class="tab" id="tab-search">
+      <div class="toolbar">
+        <input id="search-input" class="search-input" type="search"
+               placeholder="搜索软件包：ripgrep、node、7zip …" autocomplete="off" spellcheck="false">
+        <div class="chips" id="search-chips"></div>
+      </div>
+      <p class="state" id="search-state" hidden></p>
+      <div class="split" id="search-split">
+        <div class="panel" id="search-results-panel">
+          <div id="search-results"></div>
+        </div>
+        <aside class="panel side-panel" id="candidate-panel" hidden></aside>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-tools" hidden>
+      <div class="toolbar">
+        <h2 class="tab-title">已安装</h2>
+        <label class="check"><input type="checkbox" id="tools-installed-only" checked> 仅显示已安装</label>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="tools-refresh">刷新</button>
+      </div>
+      <p class="state" id="tools-state" hidden></p>
+      <div class="panel"><div class="table-wrap" id="tools-results"></div></div>
+    </section>
+
+    <section class="tab" id="tab-jobs" hidden>
+      <div class="toolbar">
+        <h2 class="tab-title">任务</h2>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="jobs-refresh">刷新</button>
+      </div>
+      <p class="state" id="jobs-state" hidden></p>
+      <div class="split" id="jobs-split">
+        <div class="panel"><div class="table-wrap" id="jobs-results"></div></div>
+        <aside class="panel side-panel" id="jobs-console-panel" hidden></aside>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-status" hidden>
+      <div class="toolbar">
+        <h2 class="tab-title">状态与网络</h2>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="status-refresh">刷新</button>
+      </div>
+      <div id="status-body" class="stack"></div>
+    </section>
+
+    <section class="tab" id="tab-config" hidden>
+      <div class="toolbar">
+        <h2 class="tab-title">配置</h2>
+        <code class="path" id="config-path" title=""></code>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="config-reload">重新加载</button>
+        <button type="button" class="btn btn-primary" id="config-save">保存</button>
+      </div>
+      <p class="state state-error" id="config-error" hidden></p>
+      <p class="state state-good" id="config-saved" hidden>已保存</p>
+      <textarea id="config-text" class="config-editor" spellcheck="false" autocomplete="off"
+               placeholder="加载中…" rows="24"></textarea>
+    </section>
+
+  </main>
+</div>
+
+<div id="modal-root"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

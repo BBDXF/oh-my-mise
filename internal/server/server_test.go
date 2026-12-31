@@ -83,7 +83,11 @@ func TestJobsRunSeriallyWithLog(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	j := NewJobs(ctx)
-	a := j.Submit("t", "a", func(_ context.Context, w *logWriter) error { w.Write([]byte("one\n")); time.Sleep(50 * time.Millisecond); return nil })
+	a := j.Submit("t", "a", func(_ context.Context, w *logWriter) error {
+		w.Write([]byte("one\n"))
+		time.Sleep(50 * time.Millisecond)
+		return nil
+	})
 	b := j.Submit("t", "b", func(_ context.Context, w *logWriter) error { return context.DeadlineExceeded })
 	for i := 0; i < 100 && j.Snapshot(b).Status != "failed"; i++ {
 		time.Sleep(20 * time.Millisecond)
@@ -104,5 +108,25 @@ func TestPutConfigValidates(t *testing.T) {
 	}
 	if c := do(h, "PUT", "/api/config", "127.0.0.1:7788", hdr, `{"text":"[net]\nbogus = 1\n"}`).Code; c != 400 {
 		t.Fatalf("unknown key accepted: %d", c)
+	}
+}
+
+func TestSSEEndsImmediatelyForFinishedJob(t *testing.T) {
+	s, h := newTest(t)
+	j := s.Jobs.Submit("t", "x", func(_ context.Context, w *logWriter) error { w.Write([]byte("hi")); return nil })
+	for i := 0; i < 100 && s.Jobs.Snapshot(j).Status != "done"; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	done := make(chan string, 1)
+	go func() {
+		done <- do(h, "GET", "/api/jobs/"+j.ID+"/events", "127.0.0.1:7788", map[string]string{"Authorization": "Bearer tok"}, "").Body.String()
+	}()
+	select {
+	case body := <-done:
+		if !strings.Contains(body, `"hi"`) || !strings.Contains(body, "event: end") {
+			t.Fatalf("body %q", body)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("end event delayed")
 	}
 }
