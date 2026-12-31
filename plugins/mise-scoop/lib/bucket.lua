@@ -46,16 +46,34 @@ B.buckets = build_list()
 local function root() return file.join_path(RUNTIME.cacheDirPath, "buckets") end
 local function dir_of(b) return file.join_path(root(), b.name) end
 
+-- Buckets are cached on disk and refreshed when older than OMM_SCOOP_BUCKET_TTL hours (default 24).
+-- If a refresh fails (offline, mirror down) the stale copy is used rather than failing the command.
+local function ttl_seconds()
+    local h = tonumber(os.getenv("OMM_SCOOP_BUCKET_TTL") or "") or 24
+    return h * 3600
+end
+
+local function is_fresh(stamp)
+    if not file.exists(stamp) then return false end
+    local st = file.stat(stamp)
+    return st and st.modified and (os.time() - st.modified) < ttl_seconds()
+end
+
 function B.ensure(b, force)
     local dir = dir_of(b)
-    if not force and file.exists(file.join_path(dir, ".ok")) then return dir end
+    local stamp = file.join_path(dir, ".ok")
+    if not force and is_fresh(stamp) then return dir end
     local zip = file.join_path(root(), b.name .. ".zip")
-    http.download_file({ url = "https://github.com/" .. b.repo .. "/archive/HEAD.zip" }, zip)
+    local ok, err = pcall(http.download_file, { url = "https://github.com/" .. b.repo .. "/archive/HEAD.zip" }, zip)
+    if not ok then
+        if file.exists(stamp) then return dir end -- stale but usable
+        error("cannot download bucket " .. b.name .. ": " .. tostring(err), 0)
+    end
     if file.exists(dir) then file.remove(dir, { recursive = true }) end
     file.mkdir(dir)
     archiver.decompress(zip, dir, { strip_components = 1 })
     file.remove(zip)
-    local f = assert(io.open(file.join_path(dir, ".ok"), "w"))
+    local f = assert(io.open(stamp, "w"))
     f:write("ok"); f:close()
     return dir
 end

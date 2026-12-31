@@ -60,6 +60,8 @@ type Brew struct {
 	// Enabled uses the Homebrew formula index for discovery (default: Linux/macOS; off on Windows where Scoop is the native source).
 	Enabled bool   `toml:"enabled"`
 	API     string `toml:"api"` // formula.json URL (official or a mirror)
+	// TTL: search/info/install refresh the cached index when older than this (e.g. "24h"); "0" = manual `omm update` only.
+	TTL string `toml:"ttl"`
 }
 
 type Scoop struct {
@@ -67,6 +69,8 @@ type Scoop struct {
 	Buckets []string `toml:"buckets"`
 	// ExtraBuckets adds custom buckets: name = "owner/repo".
 	ExtraBuckets map[string]string `toml:"extra_buckets"`
+	// RefreshTTL: how long a downloaded bucket is reused before re-downloading (stale copy is used if refresh fails).
+	RefreshTTL string `toml:"refresh_ttl"`
 	// Enabled installs/links the embedded mise-scoop plugin in `omm setup` (default: Windows only).
 	Enabled bool `toml:"enabled"`
 }
@@ -101,10 +105,11 @@ type Web struct {
 func Default() Config {
 	return Config{
 		Mise: Mise{Repo: "jdx/mise"},
-		Brew: Brew{Enabled: runtime.GOOS != "windows", API: "https://formulae.brew.sh/api/formula.json"},
+		Brew: Brew{Enabled: runtime.GOOS != "windows", API: "https://formulae.brew.sh/api/formula.json", TTL: "24h"},
 		Scoop: Scoop{
-			Buckets: []string{"main", "extras", "versions", "java", "nerd-fonts"},
-			Enabled: runtime.GOOS == "windows",
+			Buckets:    []string{"main", "extras", "versions", "java", "nerd-fonts"},
+			Enabled:    runtime.GOOS == "windows",
+			RefreshTTL: "24h",
 		},
 		Net: Net{
 			MirrorSource: "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/data/github/mirrors.json",
@@ -155,6 +160,14 @@ func (c Config) Save() error {
 		return err
 	}
 	return os.WriteFile(Path(), b, 0o644)
+}
+
+// BrewTTL returns the brew index refresh interval; 0 means manual only.
+func (b Brew) TTLDuration() time.Duration {
+	if b.TTL == "0" || b.TTL == "" {
+		return 0
+	}
+	return parseDur(b.TTL, 24*time.Hour)
 }
 
 func (n Net) Timeout() time.Duration { return parseDur(n.ProbeTimeout, 8*time.Second) }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
 )
@@ -95,6 +96,28 @@ func (b *Brew) Update(ctx context.Context) error {
 	}
 	b.cache = nil
 	return os.Rename(tmp, b.Path)
+}
+
+// EnsureFresh downloads the index if missing or older than ttl (ttl<=0: only if missing).
+// A failed refresh keeps the stale cache; the error is returned only when there is no cache at all.
+func (b *Brew) EnsureFresh(ctx context.Context, ttl time.Duration, logf func(string, ...any)) error {
+	st, err := os.Stat(b.Path)
+	if err == nil && (ttl <= 0 || time.Since(st.ModTime()) < ttl) {
+		return nil
+	}
+	if logf != nil {
+		logf("refreshing brew index from %s ...", b.API)
+	}
+	if uerr := b.Update(ctx); uerr != nil {
+		if err == nil {
+			if logf != nil {
+				logf("refresh failed (%v); using the cached index", uerr)
+			}
+			return nil
+		}
+		return uerr
+	}
+	return nil
 }
 
 func (b *Brew) load() ([]Formula, error) {

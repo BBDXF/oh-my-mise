@@ -14,7 +14,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
 )
@@ -49,6 +51,7 @@ func Env(cfg config.Config) []string {
 		"MISE_CONFIG_DIR="+config.MiseConf(),
 		"MISE_CACHE_DIR="+config.MiseCache(),
 		"OMM_SCOOP_BUCKETS="+strings.Join(cfg.Scoop.Buckets, ","),
+		"OMM_SCOOP_BUCKET_TTL="+scoopTTLHours(cfg),
 	)
 	var extra []string
 	for n, r := range cfg.Scoop.ExtraBuckets {
@@ -270,4 +273,12 @@ func writeFile(dest string, r io.Reader) error {
 		return err
 	}
 	return os.Rename(dest+".tmp", dest)
+}
+
+func scoopTTLHours(cfg config.Config) string {
+	d, err := time.ParseDuration(cfg.Scoop.RefreshTTL)
+	if err != nil || d <= 0 {
+		return "24"
+	}
+	return strconv.FormatFloat(d.Hours(), 'f', -1, 64)
 }

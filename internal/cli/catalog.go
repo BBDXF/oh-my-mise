@@ -66,7 +66,7 @@ func searchCmd() *cobra.Command {
 			if !cfg.Brew.Enabled {
 				return nil
 			}
-			ps, err := source.NewBrew(cfg.Brew.API).Search(c.Context(), a[0], limit)
+			ps, err := freshBrew(c, cfg).Search(c.Context(), a[0], limit)
 			if err != nil {
 				fmt.Fprintln(c.ErrOrStderr(), "note:", err)
 				return nil
@@ -109,7 +109,7 @@ func infoCmd() *cobra.Command {
 			if !cfg.Brew.Enabled {
 				return fmt.Errorf("brew index disabled (set brew.enabled=true); use `omm install %s` to see mise/Scoop candidates", a[0])
 			}
-			p, ok := source.NewBrew(cfg.Brew.API).Get(a[0])
+			p, ok := freshBrew(c, cfg).Get(a[0])
 			if !ok {
 				return fmt.Errorf("%s: not found in brew index (run `omm update`?)", a[0])
 			}
@@ -123,4 +123,11 @@ func infoCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// freshBrew returns the brew source, refreshing the cached index first if it is missing or stale.
+func freshBrew(c *cobra.Command, cfg config.Config) *source.Brew {
+	b := source.NewBrew(cfg.Brew.API)
+	_ = b.EnsureFresh(c.Context(), cfg.Brew.TTLDuration(), func(f string, a ...any) { fmt.Fprintf(c.ErrOrStderr(), f+"\n", a...) })
+	return b
 }

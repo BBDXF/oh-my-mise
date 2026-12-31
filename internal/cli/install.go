@@ -118,7 +118,7 @@ func gather(c *cobra.Command, cfg config.Config, name string, check bool) ([]res
 			}
 		}
 	}
-	if p, ok := brewGet(cfg, name); ok {
+	if p, ok := brewGet(c, cfg, name); ok {
 		r := &resolve.BrewResolver{Registry: reg}
 		if check {
 			r.ReleaseCheck = resolve.GitHubReleaseCheck
@@ -171,9 +171,9 @@ func better(a, b resolve.Candidate) bool {
 	return a.Confidence > b.Confidence
 }
 
-func brewGet(cfg config.Config, name string) (source.Package, bool) {
+func brewGet(c *cobra.Command, cfg config.Config, name string) (source.Package, bool) {
 	if !cfg.Brew.Enabled {
 		return source.Package{}, false
 	}
-	return source.NewBrew(cfg.Brew.API).Get(name)
+	return freshBrew(c, cfg).Get(name)
 }
