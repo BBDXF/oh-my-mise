@@ -7,12 +7,14 @@ function PLUGIN:BackendInstall(ctx)
     local checksum = require("checksum")
     local json = require("json")
 
-    local m, bname = bucket.find(ctx.tool)
-    if not m then error(bname, 0) end
+    local m, info = bucket.find(ctx.tool)
+    if not m then error(info, 0) end
     if ctx.version ~= m.version then
-        error(string.format("scoop:%s: only the current bucket version (%s) is installable, requested %s",
-            ctx.tool, m.version, ctx.version), 0)
+        local old, herr = require("history").manifest_at(info, ctx.version)
+        if not old then error(string.format("scoop:%s@%s: %s", ctx.tool, ctx.version, herr), 0) end
+        m = old
     end
+    local bname = info.bucket
 
     local key = manifest.pick_arch(m, RUNTIME.archType)
     if not key then error("no download for architecture " .. tostring(RUNTIME.archType), 0) end

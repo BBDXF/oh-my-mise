@@ -8,11 +8,40 @@ local archiver = require("archiver")
 
 local B = {}
 
-B.buckets = {
-    { name = "main", repo = "ScoopInstaller/Main" },
-    { name = "extras", repo = "ScoopInstaller/Extras" },
-    { name = "versions", repo = "ScoopInstaller/Versions" },
+-- Known buckets (same set as `scoop bucket known`), with the most commonly used ones enabled by default.
+-- Enable more with env OMM_SCOOP_BUCKETS="games,nonportable"; add your own with
+-- OMM_SCOOP_EXTRA_BUCKETS="name=owner/repo,name2=owner/repo2".
+local KNOWN = {
+    main = "ScoopInstaller/Main",
+    extras = "ScoopInstaller/Extras",
+    versions = "ScoopInstaller/Versions",
+    java = "ScoopInstaller/Java",
+    ["nerd-fonts"] = "matthewjberger/scoop-nerd-fonts",
+    games = "ScoopInstaller/Games",
+    nonportable = "ScoopInstaller/Nonportable",
+    php = "ScoopInstaller/PHP",
+    nirsoft = "ScoopInstaller/Nirsoft",
+    sysinternals = "niheaven/scoop-sysinternals",
 }
+local DEFAULT = { "main", "extras", "versions", "java", "nerd-fonts" }
+
+local function build_list()
+    local list, seen = {}, {}
+    local function add(name, repo)
+        if repo and not seen[name] then
+            seen[name] = true
+            list[#list + 1] = { name = name, repo = repo }
+        end
+    end
+    for _, n in ipairs(DEFAULT) do add(n, KNOWN[n]) end
+    for n in (os.getenv("OMM_SCOOP_BUCKETS") or ""):gmatch("[^,%s]+") do add(n, KNOWN[n]) end
+    for pair in (os.getenv("OMM_SCOOP_EXTRA_BUCKETS") or ""):gmatch("[^,%s]+") do
+        local n, r = pair:match("^([^=]+)=(.+)$")
+        if n then add(n, r) end
+    end
+    return list
+end
+B.buckets = build_list()
 
 local function root() return file.join_path(RUNTIME.cacheDirPath, "buckets") end
 local function dir_of(b) return file.join_path(root(), b.name) end
@@ -31,11 +60,12 @@ function B.ensure(b, force)
     return dir
 end
 
-local function read_json(path)
-    local s = file.read(path)
+function B.decode(s)
     s = s:gsub("^\239\187\191", "") -- strip UTF-8 BOM
     return json.decode(s)
 end
+
+local function read_json(path) return B.decode(file.read(path)) end
 
 local function locate(dir, app)
     local candidates = {
@@ -49,7 +79,8 @@ local function locate(dir, app)
     return hits and hits[1] or nil
 end
 
--- tool: "app" or "bucket/app". Returns manifest, bucket_name, path or nil, err
+-- tool: "app" or "bucket/app".
+-- Returns manifest, info{bucket, repo, relpath} or nil, err
 function B.find(tool)
     local want_bucket, app = tool:match("^([^/]+)/(.+)$")
     app = app or tool
@@ -57,7 +88,10 @@ function B.find(tool)
         if not want_bucket or want_bucket == b.name then
             local dir = B.ensure(b)
             local p = locate(dir, app)
-            if p then return read_json(p), b.name, p end
+            if p then
+                local rel = p:sub(#dir + 2):gsub("\\", "/")
+                return read_json(p), { bucket = b.name, repo = b.repo, relpath = rel, app = app }
+            end
         end
     end
     return nil, "package '" .. tool .. "' not found in buckets (main, extras, versions)"
