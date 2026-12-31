@@ -188,7 +188,34 @@ function movedir($from, $to) {
     if ($LASTEXITCODE -ge 8) { throw "Could not find '$(fname $from)'! (error $LASTEXITCODE)" }
 }
 
+# With omm, 7z/rar/xz/... archives are unpacked by omm's built-in extractor: no 7-Zip needed.
 function Expand-7zipArchive {
+    param(
+        [Parameter(Mandatory = $true, Position = 0, ValueFromPipeline = $true)] [String] $Path,
+        [Parameter(Position = 1)] [String] $DestinationPath = (Split-Path $Path),
+        [String] $ExtractDir,
+        [Parameter(ValueFromRemainingArguments = $true)] [String] $Switches,
+        [ValidateSet('All', 'Skip', 'Rename')] [String] $Overwrite,
+        [Switch] $Removal
+    )
+    if (!$env:OMM_EXE) {
+        Expand-7zipArchiveExternal -Path $Path -DestinationPath $DestinationPath -ExtractDir $ExtractDir -Switches $Switches -Overwrite $Overwrite -Removal:$Removal
+        return
+    }
+    $args_ = @('extract', $Path, $DestinationPath.TrimEnd('\'))
+    if ($ExtractDir) { $args_ += @('--extract-dir', $ExtractDir) }
+    if (!(Invoke-ExternalCommand $env:OMM_EXE $args_)) { abort "Failed to extract files from $Path." }
+    if ($Removal) {
+        if (($Path -replace '.*\.([^\.]*)$', '$1') -eq '001') {
+            Get-ChildItem "$($Path -replace '\.[^\.]*$', '').???" | Remove-Item -Force
+        } else {
+            Remove-Item $Path -Force
+        }
+    }
+}
+
+# Fallback when the plugin runs without omm: needs a 7-Zip helper (OMM_HELPER_7ZIP).
+function Expand-7zipArchiveExternal {
     param(
         [Parameter(Mandatory = $true, Position = 0, ValueFromPipeline = $true)] [String] $Path,
         [Parameter(Position = 1)] [String] $DestinationPath = (Split-Path $Path),
@@ -216,7 +243,7 @@ function Expand-7zipArchive {
     if ($IsTar) {
         Invoke-ExternalCommand $7z @('l', $Path) -LogPath $LogPath | Out-Null
         $TarFile = (Select-String -Path $LogPath -Pattern '[^ ]*tar$').Matches.Value
-        Expand-7zipArchive -Path "$DestinationPath\$TarFile" -DestinationPath $DestinationPath -ExtractDir $ExtractDir -Removal
+        Expand-7zipArchiveExternal -Path "$DestinationPath\$TarFile" -DestinationPath $DestinationPath -ExtractDir $ExtractDir -Removal
     }
     if (!$IsTar -and $ExtractDir) {
         movedir "$DestinationPath\$ExtractDir" $DestinationPath | Out-Null

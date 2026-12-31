@@ -11,7 +11,10 @@ local cmd = require("cmd")
 
 local P = {}
 
-local function sep(p) return (p:gsub("/", "\\")) end
+local function sep(p)
+    if RUNTIME.osType ~= "windows" then return p end -- only Windows needs backslashes
+    return (p:gsub("/", "\\"))
+end
 local function is_abs(p) return p:match("^%a:[\\/]") ~= nil or p:sub(1, 1) == "/" end
 
 local function persist_all(entries, install_path, persist_dir)

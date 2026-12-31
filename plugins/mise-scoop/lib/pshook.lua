@@ -23,7 +23,9 @@ end
 -- Which helpers a script needs (mirrors Scoop's Get-InstallationHelper).
 function H.helpers_for(text)
     local need = {}
-    if text:find("Expand%-7zipArchive") then need[#need + 1] = "7zip" end
+    -- with omm, Expand-7zipArchive uses the built-in extractor (see prelude.ps1); no 7-Zip helper
+    local omm = os.getenv("OMM_EXE")
+    if text:find("Expand%-7zipArchive") and not (omm and omm ~= "") then need[#need + 1] = "7zip" end
     if text:find("Expand%-InnoArchive") then need[#need + 1] = "innounp" end
     if text:find("Expand%-DarkArchive") then need[#need + 1] = "dark" end
     return need

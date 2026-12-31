@@ -20,6 +20,7 @@ var items = map[string]string{
 	"scoop":   "scoop",        // buckets/, index.json, history/
 	"mirrors": "mirrors.json", // probe ranking
 	"hosts":   "hosts.json",   // GitHub IPs
+	"tools":   "tools",        // downloaded helper tools (7-Zip); versioned, not TTL-refreshed
 }
 
 func Names() []string {

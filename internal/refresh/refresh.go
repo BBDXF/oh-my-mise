@@ -13,6 +13,7 @@ import (
 	"github.com/BBDXF/oh-my-mise/internal/cache"
 	"github.com/BBDXF/oh-my-mise/internal/config"
 	"github.com/BBDXF/oh-my-mise/internal/netx"
+	"github.com/BBDXF/oh-my-mise/internal/sevenzip"
 	"github.com/BBDXF/oh-my-mise/internal/source"
 )
 
@@ -53,6 +54,9 @@ func Enabled(cfg config.Config) []string {
 	if cfg.Net.HostsIP {
 		n = append(n, "hosts")
 	}
+	if cfg.Tools.Prefetch {
+		n = append(n, "tools")
+	}
 	if cfg.Brew.Enabled {
 		n = append(n, "brew")
 	}
@@ -70,7 +74,11 @@ func Run(ctx context.Context, cfg config.Config, names []string, force bool, log
 	ttl := cfg.CacheTTL()
 	var errs []error
 	for _, n := range names {
-		if !force && !cache.Stale(n, ttl) {
+		t := ttl
+		if n == "tools" {
+			t = 0 // versioned downloads: only when missing
+		}
+		if !force && !cache.Stale(n, t) {
 			logf.p("%-8s fresh", n)
 			continue
 		}
@@ -84,6 +92,8 @@ func Run(ctx context.Context, cfg config.Config, names []string, force bool, log
 			}
 		case "hosts":
 			_, err = netx.FetchHosts(ctx, cfg.Net)
+		case "tools":
+			_, err = SevenZip(ctx, cfg, force, logf)
 		case "brew":
 			err = Brew(cfg).Update(ctx)
 		case "scoop":
@@ -121,4 +131,13 @@ func EnsureScoop(ctx context.Context, cfg config.Config, logf Logf) *source.Scoo
 		}
 	}
 	return s
+}
+
+// SevenZip returns the official 7-Zip (downloading it if missing, or always when force).
+func SevenZip(ctx context.Context, cfg config.Config, force bool, logf Logf) (string, error) {
+	o := sevenzip.Options{URL: cfg.Tools.SevenZipURL, Rewrite: Rewriter(cfg), Logf: logf}
+	if force {
+		return sevenzip.Install(ctx, o)
+	}
+	return sevenzip.Ensure(ctx, o)
 }

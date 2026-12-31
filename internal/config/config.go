@@ -45,6 +45,7 @@ type Config struct {
 	System System        `toml:"system"`
 	Net    Net           `toml:"net"`
 	Cache  CacheSettings `toml:"cache"`
+	Tools  Tools         `toml:"tools"`
 	Web    Web           `toml:"web"`
 }
 
@@ -102,6 +103,15 @@ type CacheSettings struct {
 	TTL string `toml:"ttl"` // e.g. "24h"; "0" = refresh only via `omm update` / `omm cache refresh`
 }
 
+// Tools: helper programs omm downloads itself (never via Scoop).
+type Tools struct {
+	// SevenZip: download the official 7-Zip at setup (fallback extractor for NSIS/cab/iso... that the
+	// built-in Go extractor cannot read). false = download lazily, only when such an archive appears.
+	Prefetch bool `toml:"prefetch"`
+	// SevenZipURL overrides the download URL of the platform asset (e.g. a third-party/internal mirror).
+	SevenZipURL string `toml:"sevenzip_url"`
+}
+
 type Web struct {
 	Listen string `toml:"listen"`
 }
@@ -129,6 +139,7 @@ func Default() Config {
 		},
 		System: System{Enabled: true},
 		Cache:  CacheSettings{TTL: "24h"},
+		Tools:  Tools{Prefetch: true},
 		Web:    Web{Listen: "127.0.0.1:7788"},
 	}
 }

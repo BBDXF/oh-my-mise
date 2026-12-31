@@ -19,7 +19,7 @@ func NewRoot() *cobra.Command {
 	}
 	root.AddCommand(
 		setupCmd(), updateCmd(), cacheCmd(), searchCmd(), infoCmd(), installCmd(),
-		miseCmd(), configCmd(), netCmd(), doctorCmd(), serveCmd(),
+		miseCmd(), extractCmd(), configCmd(), netCmd(), doctorCmd(), serveCmd(),
 		&cobra.Command{
 			Use: "home", Short: "Print the portable home directory",
 			Run: func(c *cobra.Command, _ []string) { fmt.Fprintln(c.OutOrStdout(), config.Home()) },

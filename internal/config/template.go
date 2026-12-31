@@ -15,6 +15,11 @@ version = ""        # pin a mise release tag (e.g. "v2026.12.22"); empty = lates
 [cache]
 ttl = "24h"         # "0" = refresh only via omm update or omm cache refresh
 
+# Helper programs omm downloads itself from their official sites (never via Scoop).
+[tools]
+prefetch = true     # download 7-Zip at setup (fallback extractor for NSIS/cab/iso); false = only when needed
+sevenzip_url = ""   # custom URL (third-party/internal mirror) of this platform's official 7-Zip asset
+
 [brew]
 # enabled = true   # use the Homebrew index for discovery (default: true on Linux/macOS, false on Windows)
 api = "https://formulae.brew.sh/api/formula.json"   # index used for discovery only

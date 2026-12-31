@@ -52,6 +52,7 @@ func Env(cfg config.Config) []string {
 		"MISE_CACHE_DIR="+config.MiseCache(),
 		"OMM_SCOOP_BUCKETS="+strings.Join(cfg.Scoop.Buckets, ","),
 		"OMM_CACHE_TTL_HOURS="+ttlHours(cfg),
+		"OMM_EXE="+selfExe(),                 // lets plugins call the built-in extractor: `omm extract`
 		"OMM_SCOOP_DIR="+cache.Path("scoop"), // buckets + index are managed by omm (see `omm cache`)
 		"OMM_SCOOP_HOOKS="+boolEnv(cfg.Scoop.Hooks),
 	)
@@ -290,4 +291,12 @@ func boolEnv(b bool) string {
 		return "1"
 	}
 	return "0"
+}
+
+func selfExe() string {
+	p, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return p
 }

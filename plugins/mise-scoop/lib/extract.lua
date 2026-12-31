@@ -5,7 +5,10 @@ local manifest = require("manifest")
 
 local X = {}
 
-local function sep(p) return (p:gsub("/", "\\")) end
+local function sep(p)
+    if RUNTIME.osType ~= "windows" then return p end -- only Windows needs backslashes
+    return (p:gsub("/", "\\"))
+end
 local function tools() return require("tools") end -- lazy: tools -> pipeline -> extract
 
 local function is_dir(p)
@@ -32,6 +35,10 @@ end
 
 function X.cmd_7z(exe, archive, dest)
     return string.format('"%s" x "%s" -o"%s" -xr!*.nsis -y', sep(exe), sep(archive), sep(dest))
+end
+
+function X.cmd_omm(omm, archive, dest)
+    return string.format('"%s" extract "%s" "%s"', sep(omm), sep(archive), sep(dest))
 end
 
 function X.cmd_msi(msi, target)
@@ -76,7 +83,13 @@ function X.extract(archive, filename, dest, extract_dir, tmp, inno)
         cmd.exec(X.cmd_msi(archive, file.join_path(tmp, "SourceDir")))
         base = file.join_path(tmp, "SourceDir")
     elseif kind == "7z" then
-        cmd.exec(X.cmd_7z(tools().ensure("7zip"), archive, tmp))
+        local omm = os.getenv("OMM_EXE")
+        if omm and omm ~= "" then
+            -- built-in extractor (7z/SFX/rar/xz/zst/tgz...): no external 7-Zip needed
+            cmd.exec(X.cmd_omm(omm, archive, tmp))
+        else
+            cmd.exec(X.cmd_7z(tools().ensure("7zip"), archive, tmp)) -- standalone use without omm
+        end
     else
         error("unsupported archive type: " .. filename, 0)
     end

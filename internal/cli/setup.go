@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"github.com/BBDXF/oh-my-mise/internal/archive"
 	"github.com/BBDXF/oh-my-mise/internal/config"
 	"github.com/BBDXF/oh-my-mise/internal/mise"
 	"github.com/BBDXF/oh-my-mise/internal/netx"
@@ -126,4 +127,22 @@ func doctorCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func extractCmd() *cobra.Command {
+	var extractDir string
+	cmd := &cobra.Command{
+		Use:   "extract <archive> <dest>",
+		Short: "Built-in extractor (7z incl. SFX, zip, tar, gz, bz2, xz, zst, rar); used by the mise-scoop plugin",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(c *cobra.Command, a []string) error {
+			cfg := config.MustLoad()
+			archive.ResolveSevenZip = func() (string, error) {
+				return refresh.SevenZip(c.Context(), cfg, false, logTo(c))
+			}
+			return archive.Extract(a[0], a[1], extractDir)
+		},
+	}
+	cmd.Flags().StringVar(&extractDir, "extract-dir", "", "only extract this subdirectory of the archive and hoist it into <dest>")
+	return cmd
 }

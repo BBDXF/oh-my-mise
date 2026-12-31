@@ -58,3 +58,12 @@ downloading its own buckets when used standalone).
 `internal/search` merges Scoop index, mise (registry/aqua/plugins), brew index, and OS package managers into
 uniform rows (source, name, version, description). Versions come from each index; mise rows are enriched from the
 brew/scoop index by name, and `--latest` resolves the rest with `mise latest`.
+
+## Extraction (no Scoop, no manual 7-Zip)
+- `internal/archive`: built-in pure-Go extractor, detects by content (Scoop renames files with `#/dl.7z`):
+  7z (incl. SFX stubs), zip, tar, gz, bz2, xz (BCJ-aware), zst, rar. Used via `omm extract` by the mise-scoop plugin
+  and the PowerShell prelude (`Expand-7zipArchive`).
+- `internal/sevenzip`: for what Go cannot read (NSIS installers, cab, iso, wim...) omm downloads the **official 7-Zip**
+  (github.com/ip7z/7zip release; www.7-zip.org second; or `tools.sevenzip_url`), verifies sha256 (release API digest),
+  unpacks it into `cache/tools/7zip` (Windows: official .msi via msiexec; Linux/macOS: the console tarball). Prefetched
+  at `omm setup` (`tools.prefetch`), otherwise on first need. Mirrors apply via `net.mirrors`.
