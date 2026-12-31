@@ -1,0 +1,110 @@
+// Package service holds the operations shared by the CLI and the daemon's HTTP API.
+package service
+
+import (
+	"context"
+	"fmt"
+	"runtime"
+	"strings"
+
+	"github.com/BBDXF/oh-my-mise/internal/config"
+	"github.com/BBDXF/oh-my-mise/internal/mise"
+	"github.com/BBDXF/oh-my-mise/internal/refresh"
+	"github.com/BBDXF/oh-my-mise/internal/resolve"
+	"github.com/BBDXF/oh-my-mise/internal/source"
+	"github.com/BBDXF/oh-my-mise/internal/system"
+)
+
+// Candidates builds the install-candidate list for a name from every available source.
+func Candidates(ctx context.Context, cfg config.Config, name string, check bool, logf refresh.Logf) ([]resolve.Candidate, error) {
+	// explicit backend spec: used as-is
+	if i := strings.Index(name, ":"); i > 0 {
+		return []resolve.Candidate{{Spec: name, Backend: name[:i], Confidence: 100, Supported: true, Notes: []string{"explicit spec"}}}, nil
+	}
+	var out []resolve.Candidate
+	reg := mise.Registry(ctx, cfg)
+	if spec, ok := reg[name]; ok {
+		out = append(out, resolve.Candidate{Spec: name, Backend: "registry", Confidence: 95, Supported: true, Notes: []string{"mise registry (" + spec + ")"}})
+	}
+	if cfg.Scoop.Enabled {
+		if p, ok := refresh.EnsureScoop(ctx, cfg, logf).Get(name); ok {
+			out = append(out, scoopCandidate(cfg, p))
+		}
+	}
+	if p, ok := brewGet(ctx, cfg, name, logf); ok {
+		r := &resolve.BrewResolver{Registry: reg}
+		if check {
+			r.ReleaseCheck = resolve.GitHubReleaseCheck
+		}
+		bc, err := r.Resolve(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		for _, cd := range bc {
+			dup := false
+			for _, e := range out {
+				if e.Spec == cd.Spec {
+					dup = true
+				}
+			}
+			if !dup {
+				cd.Notes = append([]string{"via brew index upstream"}, cd.Notes...)
+				out = append(out, cd)
+			}
+		}
+	}
+	if cfg.System.Enabled {
+		for _, m := range system.Detect(cfg.System.Managers) {
+			pk, err := m.Search(ctx, name, 0)
+			if err != nil {
+				continue
+			}
+			for _, p := range system.Exact(pk, name) {
+				out = append(out, resolve.Candidate{Backend: "system:" + m.Name, Confidence: 20, Supported: false,
+					Command: m.InstallCommand(p.Name), Notes: []string{"OS package manager (" + m.Name + "): " + p.Desc}})
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%q not found in mise registry, Scoop or brew index (try `omm update`, or pass an explicit spec like github:owner/repo)", name)
+	}
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && better(out[j], out[j-1]); j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out, nil
+}
+
+// scoopCandidate describes a Scoop package, including what installing it involves.
+func scoopCandidate(cfg config.Config, p source.Package) resolve.Candidate {
+	e := p.Raw.(source.ScoopEntry)
+	cd := resolve.Candidate{Spec: "scoop:" + p.Name, Backend: "scoop", Confidence: 90, Supported: true,
+		Notes: []string{fmt.Sprintf("Scoop bucket %s, latest %s", e.Bucket, e.Version)}}
+	cd.Notes = append(cd.Notes, source.FlagNotes(e.Flags)...)
+	for _, f := range e.Flags {
+		if f == "hooks" && !cfg.Scoop.Hooks {
+			cd.Supported = false
+			cd.Notes = append(cd.Notes, "refused: scoop.hooks=false (set it to true to allow hook scripts)")
+		}
+		if (f == "hooks" || f == "msi" || f == "inno") && runtime.GOOS != "windows" {
+			cd.Confidence = 40
+			cd.Notes = append(cd.Notes, "this package targets Windows; it will not run on "+runtime.GOOS)
+		}
+	}
+	return cd
+}
+
+func better(a, b resolve.Candidate) bool {
+	if a.Supported != b.Supported {
+		return a.Supported
+	}
+	return a.Confidence > b.Confidence
+}
+
+func brewGet(ctx context.Context, cfg config.Config, name string, logf refresh.Logf) (source.Package, bool) {
+	if !cfg.Brew.Enabled {
+		return source.Package{}, false
+	}
+	return refresh.EnsureBrew(ctx, cfg, logf).Get(name)
+}

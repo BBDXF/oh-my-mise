@@ -11,12 +11,12 @@ import (
 
 // Candidate is one way to install a package with mise.
 type Candidate struct {
-	Spec       string   // mise tool spec, e.g. "aqua:BurntSushi/ripgrep", "github:o/r", "npm:pkg", "scoop:app"
-	Backend    string   // aqua | github | npm | pipx | cargo | scoop ...
-	Confidence int      // 0-100, higher is preferred
-	Notes      []string // e.g. "release has linux-x86_64 asset", "checksum available"
-	Command    string   // for non-mise candidates: the command the user should run themselves
-	Supported  bool     // false => shown as explanation only (source-only, needs scripts...)
+	Spec       string   `json:"spec"`              // mise tool spec, e.g. "aqua:BurntSushi/ripgrep", "github:o/r", "npm:pkg", "scoop:app"
+	Backend    string   `json:"backend"`           // aqua | github | npm | pipx | cargo | scoop ...
+	Confidence int      `json:"confidence"`        // 0-100, higher is preferred
+	Notes      []string `json:"notes"`             // e.g. "release has linux-x86_64 asset", "checksum available"
+	Command    string   `json:"command,omitempty"` // for non-mise candidates: the command the user should run themselves
+	Supported  bool     `json:"supported"`         // false => shown as explanation only (source-only, needs scripts...)
 }
 
 type Resolver interface {

@@ -16,12 +16,32 @@ import (
 
 // Home is the portable root. Everything (mise binary, data, config, cache) lives under it.
 // Override with OMM_HOME.
+// Precedence: $OMM_HOME, then an "omm-data" directory next to the executable (portable mode), then ~/.oh-my-mise.
 func Home() string {
 	if v := os.Getenv("OMM_HOME"); v != "" {
 		return v
 	}
+	if p := portableDir(); p != "" {
+		return p
+	}
 	h, _ := os.UserHomeDir()
 	return filepath.Join(h, ".oh-my-mise")
+}
+
+// portableDir returns <exe dir>/omm-data when it exists.
+func portableDir() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	d := filepath.Join(filepath.Dir(exe), "omm-data")
+	if st, err := os.Stat(d); err == nil && st.IsDir() {
+		return d
+	}
+	return ""
 }
 
 func Bin() string       { return filepath.Join(Home(), "bin") }

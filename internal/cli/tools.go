@@ -9,7 +9,9 @@ import (
 	"text/tabwriter"
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
+	"github.com/BBDXF/oh-my-mise/internal/daemon"
 	"github.com/BBDXF/oh-my-mise/internal/mise"
+	"github.com/BBDXF/oh-my-mise/internal/service"
 	"github.com/spf13/cobra"
 )
 
@@ -112,13 +114,10 @@ func uninstallCmd() *cobra.Command {
 		Use: "uninstall <spec>...", Aliases: []string{"rm", "remove"}, Short: "Remove tools from config and delete unused installs",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, a []string) error {
-			args := []string{"unuse"}
-			if keepConfig {
-				args = []string{"uninstall"}
-			} else if !local {
-				args = append(args, "-g")
+			if dc := daemon.Connect(); dc != nil {
+				return dc.Submit(c.Context(), "/api/uninstall", map[string]any{"specs": a, "keep_config": keepConfig, "local": local}, c.OutOrStdout())
 			}
-			return runMise(c, append(args, a...)...)
+			return runMise(c, service.UnuseArgs(a, keepConfig, local)...)
 		},
 	}, func(c *cobra.Command) {
 		c.Flags().BoolVar(&keepConfig, "keep-config", false, "only delete the installation, leave the config entry")

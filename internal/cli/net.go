@@ -9,34 +9,12 @@ import (
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
 	"github.com/BBDXF/oh-my-mise/internal/netx"
+	"github.com/BBDXF/oh-my-mise/internal/service"
 	"github.com/spf13/cobra"
 )
 
-// applyMirrors probes (if needed) and writes/removes mise url_replacements according to cfg.Net.Mirrors.
 func applyMirrors(c *cobra.Command, cfg config.Config, force bool) error {
-	w := c.OutOrStdout()
-	if !cfg.Net.Mirrors {
-		if err := netx.ApplyMise(cfg.Net, nil); err != nil {
-			return err
-		}
-		fmt.Fprintln(w, "mirrors disabled: removed", netx.MiseConfFile())
-		return nil
-	}
-	res, err := netx.Best(c.Context(), cfg.Net, cfg.CacheTTL(), force)
-	if err != nil {
-		return err
-	}
-	best := netx.Usable(res, cfg.Net.MirrorMax)
-	if len(best) == 0 {
-		_ = netx.ApplyMise(cfg.Net, nil)
-		return fmt.Errorf("no healthy mirror found (%d probed); direct access is used. Try `omm net probe` later or set net.mirror_manual", len(res.Mirrors))
-	}
-	if err := netx.ApplyMise(cfg.Net, best); err != nil {
-		return err
-	}
-	fmt.Fprintf(w, "mirrors enabled: %s -> %s\n", netx.MiseConfFile(), best[0].URL)
-	fmt.Fprintln(w, netx.Attribution)
-	return nil
+	return service.ApplyMirrors(c.Context(), cfg, force, c.OutOrStdout())
 }
 
 func netCmd() *cobra.Command {

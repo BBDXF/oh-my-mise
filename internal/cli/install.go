@@ -4,16 +4,14 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
+	"github.com/BBDXF/oh-my-mise/internal/daemon"
 	"github.com/BBDXF/oh-my-mise/internal/mise"
-	"github.com/BBDXF/oh-my-mise/internal/refresh"
 	"github.com/BBDXF/oh-my-mise/internal/resolve"
-	"github.com/BBDXF/oh-my-mise/internal/source"
-	"github.com/BBDXF/oh-my-mise/internal/system"
+	"github.com/BBDXF/oh-my-mise/internal/service"
 	"github.com/spf13/cobra"
 )
 
@@ -64,7 +62,7 @@ func SplitVersion(arg string) (name, version string) {
 
 func installOne(c *cobra.Command, cfg config.Config, arg string, yes, noCheck, local, dryRun bool, pick int) error {
 	name, version := SplitVersion(arg)
-	cands, err := gather(c, cfg, name, !noCheck)
+	cands, err := service.Candidates(c.Context(), cfg, name, !noCheck, logTo(c))
 	if err != nil {
 		return err
 	}
@@ -92,14 +90,14 @@ func installOne(c *cobra.Command, cfg config.Config, arg string, yes, noCheck, l
 	if version != "" {
 		spec += "@" + version
 	}
-	margs := []string{"use"}
-	if !local {
-		margs = append(margs, "-g")
-	}
-	margs = append(margs, spec)
+	margs := service.UseArgs(cands[chosen].Spec, version, local)
 	fmt.Fprintf(w, "\n$ mise %s\n", strings.Join(margs, " "))
 	if dryRun {
 		return nil
+	}
+	if dc := daemon.Connect(); dc != nil { // a daemon is running: let it run the job (one queue, its proxy)
+		fmt.Fprintln(w, "(running via the omm daemon)")
+		return dc.Submit(c.Context(), "/api/install", map[string]any{"name": name, "spec": cands[chosen].Spec, "version": version, "local": local}, w)
 	}
 	m, err := mise.Command(c.Context(), cfg, margs...)
 	if err != nil {
@@ -137,98 +135,4 @@ func ask(c *cobra.Command, cands []resolve.Candidate) int {
 		return -1
 	}
 	return n - 1
-}
-
-// gather builds the candidate list for a name from every available source.
-func gather(c *cobra.Command, cfg config.Config, name string, check bool) ([]resolve.Candidate, error) {
-	// explicit backend spec: used as-is
-	if i := strings.Index(name, ":"); i > 0 {
-		return []resolve.Candidate{{Spec: name, Backend: name[:i], Confidence: 100, Supported: true, Notes: []string{"explicit spec"}}}, nil
-	}
-	var out []resolve.Candidate
-	reg := mise.Registry(c.Context(), cfg)
-	if spec, ok := reg[name]; ok {
-		out = append(out, resolve.Candidate{Spec: name, Backend: "registry", Confidence: 95, Supported: true, Notes: []string{"mise registry (" + spec + ")"}})
-	}
-	if cfg.Scoop.Enabled {
-		if p, ok := refresh.EnsureScoop(c.Context(), cfg, logTo(c)).Get(name); ok {
-			out = append(out, scoopCandidate(cfg, p))
-		}
-	}
-	if p, ok := brewGet(c, cfg, name); ok {
-		r := &resolve.BrewResolver{Registry: reg}
-		if check {
-			r.ReleaseCheck = resolve.GitHubReleaseCheck
-		}
-		bc, err := r.Resolve(c.Context(), p)
-		if err != nil {
-			return nil, err
-		}
-		for _, cd := range bc {
-			dup := false
-			for _, e := range out {
-				if e.Spec == cd.Spec {
-					dup = true
-				}
-			}
-			if !dup {
-				cd.Notes = append([]string{"via brew index upstream"}, cd.Notes...)
-				out = append(out, cd)
-			}
-		}
-	}
-	if cfg.System.Enabled {
-		for _, m := range system.Detect(cfg.System.Managers) {
-			pk, err := m.Search(c.Context(), name, 0)
-			if err != nil {
-				continue
-			}
-			for _, p := range system.Exact(pk, name) {
-				out = append(out, resolve.Candidate{Backend: "system:" + m.Name, Confidence: 20, Supported: false,
-					Command: m.InstallCommand(p.Name), Notes: []string{"OS package manager (" + m.Name + "): " + p.Desc}})
-			}
-		}
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("%q not found in mise registry, Scoop or brew index (try `omm update`, or pass an explicit spec like github:owner/repo)", name)
-	}
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && better(out[j], out[j-1]); j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
-	}
-	return out, nil
-}
-
-// scoopCandidate describes a Scoop package, including what installing it involves.
-func scoopCandidate(cfg config.Config, p source.Package) resolve.Candidate {
-	e := p.Raw.(source.ScoopEntry)
-	cd := resolve.Candidate{Spec: "scoop:" + p.Name, Backend: "scoop", Confidence: 90, Supported: true,
-		Notes: []string{fmt.Sprintf("Scoop bucket %s, latest %s", e.Bucket, e.Version)}}
-	cd.Notes = append(cd.Notes, source.FlagNotes(e.Flags)...)
-	for _, f := range e.Flags {
-		if f == "hooks" && !cfg.Scoop.Hooks {
-			cd.Supported = false
-			cd.Notes = append(cd.Notes, "refused: scoop.hooks=false (set it to true to allow hook scripts)")
-		}
-		if (f == "hooks" || f == "msi" || f == "inno") && runtime.GOOS != "windows" {
-			cd.Confidence = 40
-			cd.Notes = append(cd.Notes, "this package targets Windows; it will not run on "+runtime.GOOS)
-		}
-	}
-	return cd
-}
-
-func better(a, b resolve.Candidate) bool {
-	if a.Supported != b.Supported {
-		return a.Supported
-	}
-	return a.Confidence > b.Confidence
-}
-
-func brewGet(c *cobra.Command, cfg config.Config, name string) (source.Package, bool) {
-	if !cfg.Brew.Enabled {
-		return source.Package{}, false
-	}
-	return refresh.EnsureBrew(c.Context(), cfg, logTo(c)).Get(name)
 }

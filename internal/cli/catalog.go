@@ -8,9 +8,11 @@ import (
 
 	"github.com/BBDXF/oh-my-mise/internal/cache"
 	"github.com/BBDXF/oh-my-mise/internal/config"
+	"github.com/BBDXF/oh-my-mise/internal/daemon"
 	"github.com/BBDXF/oh-my-mise/internal/refresh"
 	"github.com/BBDXF/oh-my-mise/internal/resolve"
 	"github.com/BBDXF/oh-my-mise/internal/search"
+	"github.com/BBDXF/oh-my-mise/internal/service"
 	"github.com/BBDXF/oh-my-mise/internal/source"
 	"github.com/spf13/cobra"
 )
@@ -27,6 +29,9 @@ func updateCmd() *cobra.Command {
 			cfg, err := config.Load()
 			if err != nil {
 				return err
+			}
+			if dc := daemon.Connect(); dc != nil {
+				return dc.Submit(c.Context(), "/api/update", map[string]any{"items": a}, c.OutOrStdout())
 			}
 			return refresh.Run(c.Context(), cfg, a, true, logTo(c))
 		},
@@ -213,7 +218,7 @@ func infoCmd() *cobra.Command {
 					fmt.Fprintf(w, "brew  %s  %s\n  %s\n  homepage: %s\n  upstream: %s\n", p.Name, p.Version, p.Desc, p.Homepage, p.Upstream)
 				}
 			}
-			cands, err := gather(c, cfg, name, check)
+			cands, err := service.Candidates(c.Context(), cfg, name, check, logTo(c))
 			if err != nil {
 				if shown {
 					return nil

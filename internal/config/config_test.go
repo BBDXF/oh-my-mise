@@ -48,3 +48,10 @@ func TestTemplateMatchesDefaults(t *testing.T) {
 		t.Fatalf("template drifted from defaults:\n got %s\nwant %s", a, b)
 	}
 }
+
+func TestHomeOrder(t *testing.T) {
+	t.Setenv("OMM_HOME", "/x/y")
+	if Home() != "/x/y" {
+		t.Fatal("OMM_HOME must win")
+	}
+}

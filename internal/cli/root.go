@@ -3,10 +3,9 @@ package cli
 
 import (
 	"fmt"
-	"net/http"
+	"os"
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
-	"github.com/BBDXF/oh-my-mise/internal/server"
 	"github.com/spf13/cobra"
 )
 
@@ -17,6 +16,12 @@ func NewRoot() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	root.PersistentFlags().Bool("standalone", false, "ignore a running daemon and do everything in this process (same as OMM_STANDALONE=1)")
+	root.PersistentPreRun = func(c *cobra.Command, _ []string) {
+		if v, _ := c.Flags().GetBool("standalone"); v {
+			os.Setenv("OMM_STANDALONE", "1")
+		}
+	}
 	root.AddCommand(
 		setupCmd(), updateCmd(), cacheCmd(), bucketCmd(),
 		listCmd(), uninstallCmd(), activateCmd(), envCmd(), versionCmd(),
@@ -24,27 +29,11 @@ func NewRoot() *cobra.Command {
 		passthrough("outdated [spec...]", "Show tools with newer versions (mise outdated)", "outdated"),
 		passthrough("which <bin>", "Show which tool provides a binary (mise which)", "which"),
 		passthrough("exec <spec>... -- <cmd>", "Run a command with the given tools on PATH (mise exec)", "exec"), searchCmd(), infoCmd(), installCmd(),
-		miseCmd(), extractCmd(), configCmd(), netCmd(), doctorCmd(), serveCmd(),
+		miseCmd(), extractCmd(), configCmd(), netCmd(), doctorCmd(), serveCmd(), daemonCmd(),
 		&cobra.Command{
 			Use: "home", Short: "Print the portable home directory",
 			Run: func(c *cobra.Command, _ []string) { fmt.Fprintln(c.OutOrStdout(), config.Home()) },
 		},
 	)
 	return root
-}
-
-func serveCmd() *cobra.Command {
-	var addr string
-	c := &cobra.Command{
-		Use: "serve", Short: "Start the Web GUI",
-		RunE: func(c *cobra.Command, _ []string) error {
-			if addr == "" {
-				addr = config.MustLoad().Web.Listen
-			}
-			fmt.Fprintln(c.OutOrStdout(), "listening on http://"+addr)
-			return http.ListenAndServe(addr, server.New())
-		},
-	}
-	c.Flags().StringVar(&addr, "addr", "", "listen address (default: web.listen)")
-	return c
 }
