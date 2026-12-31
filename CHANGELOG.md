@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Every non-omm command is passed to the portable mise (`omm run`, `omm tasks`, `omm use`, `omm set`, `omm trust`, `omm prune`, ...), with omm's isolated dirs, mirrors and the scoop plugin; `omm install` without arguments = `mise install`; `omm usage` prints the guide, also shown in the Web GUI (使用说明).
 - `omm-gui` now has a system-tray icon (open window, refresh caches, check for updates, quit); closing the window keeps the tray. `omm-gui --no-tray` = plain window. On desktops without a tray host (stock GNOME) it falls back to a plain window. Unverified on real desktops.
 
 ## v0.2.0 (2026-01-01)

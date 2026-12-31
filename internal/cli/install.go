@@ -19,10 +19,13 @@ func installCmd() *cobra.Command {
 	var yes, noCheck, local, dryRun bool
 	var pick int
 	cmd := &cobra.Command{
-		Use:   "install <name[@version]|backend:spec[@version]>...",
+		Use:   "install [name[@version]|backend:spec[@version]]...",
 		Short: "Find install candidates (mise registry, Scoop, brew upstream, OS), confirm, then `mise use`",
-		Args:  cobra.MinimumNArgs(1),
+		Args:  cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
+			if len(args) == 0 { // like mise: install everything the project's mise.toml asks for
+				return execMise(c, []string{"install"})
+			}
 			cfg, err := config.Load()
 			if err != nil {
 				return err

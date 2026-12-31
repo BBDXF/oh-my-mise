@@ -45,6 +45,13 @@ and extends it with extra package sources, unified search and GitHub network acc
 12. [ ] Scoop `depends`, native OS window (winget dropped: its packages are mostly exe/msi installers that need admin, which a portable setup cannot use)
 13. [ ] Security hardening (checksums for mirrored downloads, signature of mirror list, ...) — deliberately last
 
+## All of mise, through omm
+
+Commands omm does not define itself are handed to the portable mise, so `omm run build`, `omm tasks`, `omm use scoop:jq`,
+`omm set FOO=bar`, `omm trust`, `omm prune` ... work as in mise, with omm's isolated directories, mirrors and the bundled
+Scoop plugin (`"scoop:jq" = "latest"` in a project `mise.toml` just works). `omm mise <cmd>` reaches mise's own version of
+a command omm shadows (`list`, `doctor`, `env`, ...). `omm usage` prints the full guide (also in the Web GUI).
+
 ## Install (release archive)
 
 Download the archive for your OS/arch from the GitHub release (`omm-<version>-<os>-<arch>.tar.gz` / `.zip`, with

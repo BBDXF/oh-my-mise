@@ -28,6 +28,12 @@ import (
 //go:embed web
 var webFS embed.FS
 
+// Usage returns the usage guide (the same Markdown the Web GUI shows under 使用说明; `omm usage` prints it).
+func Usage() string {
+	b, _ := webFS.ReadFile("web/usage.md")
+	return string(b)
+}
+
 type Server struct {
 	Token   string
 	Addr    string // host:port the server is reachable at (Host-header check)

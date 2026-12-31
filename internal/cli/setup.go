@@ -30,31 +30,33 @@ func setupCmd() *cobra.Command {
 	return cmd
 }
 
-func miseCmd() *cobra.Command {
-	return &cobra.Command{
-		Use: "mise [args...]", Short: "Run the portable mise (isolated dirs, config-derived env)",
-		DisableFlagParsing: true,
-		RunE: func(c *cobra.Command, args []string) error {
-			cfg, err := config.Load()
-			if err != nil {
-				return err
-			}
-			m, err := mise.Command(c.Context(), cfg, args...)
-			if err != nil {
-				return err
-			}
-			m.Stdin, m.Stdout, m.Stderr = os.Stdin, os.Stdout, os.Stderr
-			if err := m.Run(); err != nil {
-				if ee, ok := err.(*exec.ExitError); ok {
-					os.Exit(ee.ExitCode())
-				}
-				return err
-			}
-			return nil
-		},
+// execMise runs the portable mise attached to the terminal and exits with its exit code.
+func execMise(c *cobra.Command, args []string) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
 	}
+	m, err := mise.Command(c.Context(), cfg, args...)
+	if err != nil {
+		return err
+	}
+	m.Stdin, m.Stdout, m.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := m.Run(); err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			os.Exit(ee.ExitCode())
+		}
+		return err
+	}
+	return nil
 }
 
+func miseCmd() *cobra.Command {
+	return &cobra.Command{
+		Use: "mise [args...]", Short: "Run the portable mise (isolated dirs, config-derived env, bundled plugins)",
+		DisableFlagParsing: true,
+		RunE:               func(c *cobra.Command, args []string) error { return execMise(c, args) },
+	}
+}
 func doctorCmd() *cobra.Command {
 	return &cobra.Command{
 		Use: "doctor", Short: "Check portable home, mise, config and network state",
