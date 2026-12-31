@@ -13,7 +13,10 @@ const consolePanel = document.getElementById('jobs-console-panel');
 const con = jobConsole();
 consolePanel.append(con.el);
 
-const KIND = { install: '安装', uninstall: '卸载', update: '刷新缓存', net: '网络' };
+const KIND = {
+  install: '安装', uninstall: '卸载', update: '刷新缓存', net: '网络',
+  upgrade: '升级', bucket: '桶', setup: '初始化',
+};
 const ST = {
   queued: ['排队中', ''],
   running: ['运行中', 'accent is-live'],

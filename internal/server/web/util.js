@@ -90,6 +90,26 @@ export function copyButton(text) {
   return b;
 }
 
+/** 确认框（危险操作统一入口）：onOk 抛错时内联显示错误并恢复按钮。 */
+export function confirmDialog(title, content, okText, onOk) {
+  const body = el('div', {}, [].concat(content));
+  const cancel = el('button', { type: 'button', class: 'btn', text: '取消' });
+  const ok = el('button', { type: 'button', class: 'btn btn-danger', text: okText });
+  const m = openModal(title, [body, el('div', { class: 'modal-actions' }, [cancel, ok])]);
+  cancel.addEventListener('click', m.close);
+  ok.addEventListener('click', async () => {
+    ok.disabled = true;
+    cancel.disabled = true;
+    try { await onOk(); m.close(); }
+    catch (e) {
+      ok.disabled = false;
+      cancel.disabled = false;
+      body.append(el('p', { class: 'state state-error', text: e.message }));
+    }
+  });
+  return m;
+}
+
 /** 通用模态框，返回 {close}；点遮罩或 Esc 关闭。 */
 export function openModal(title, bodyNodes) {
   const root = document.getElementById('modal-root');

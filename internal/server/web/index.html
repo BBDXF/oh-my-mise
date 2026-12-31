@@ -13,6 +13,11 @@
   未登录：请使用 <code>omm daemon status</code> 显示的链接打开（链接中带有令牌）。
 </div>
 
+<div class="auth-banner init-banner" id="init-banner" hidden>
+  <span>尚未初始化：便携 mise 未安装</span>
+  <button type="button" class="btn btn-primary btn-small" id="init-run">初始化 (omm setup)</button>
+</div>
+
 <header class="topbar">
   <div class="brand">
     <span class="brand-mark" aria-hidden="true">om</span>
@@ -56,6 +61,8 @@
         <h2 class="tab-title">已安装</h2>
         <label class="check"><input type="checkbox" id="tools-installed-only" checked> 仅显示已安装</label>
         <span class="spacer"></span>
+        <button type="button" class="btn" id="tools-check">检查更新</button>
+        <button type="button" class="btn btn-primary" id="tools-upgrade-all" hidden>全部升级</button>
         <button type="button" class="btn" id="tools-refresh">刷新</button>
       </div>
       <p class="state" id="tools-state" hidden></p>

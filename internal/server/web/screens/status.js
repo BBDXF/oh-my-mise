@@ -1,6 +1,6 @@
-// 屏幕 4：状态与网络。缓存表（单项/全部刷新）、镜像与 hosts 开关、探测、可用镜像列表。
+// 屏幕 4：状态与网络。缓存表（单项/全部刷新、清除）、Scoop 桶管理、镜像与 hosts 开关、探测、可用镜像列表。
 
-import { el, badge, table, fmtBytes, fmtTime, bus } from '../util.js';
+import { el, badge, table, fmtBytes, fmtTime, bus, confirmDialog } from '../util.js';
 import { api } from '../api.js';
 import { jobConsole } from '../console.js';
 
@@ -13,7 +13,8 @@ const CACHE_STATE = { fresh: ['新鲜', 'good'], stale: ['已过期', 'warn'], m
 
 let data = null;
 let errorText = '';
-let busy = false; // 有刷新/网络请求在提交时禁用按钮
+let busy = false; // 有刷新/网络/桶请求在提交时禁用按钮
+let buckets = null; // /api/buckets：{enabled, available}
 
 async function load() {
   refreshBtn.disabled = true;
@@ -32,9 +33,10 @@ async function load() {
 
 function render() {
   const s = data;
+  if (!s) return; // 桶列表先于状态到达时只等状态
   body.replaceChildren();
   if (errorText) body.append(el('p', { class: 'state state-error', text: errorText }));
-  body.append(cachePanel(s), netPanel(s), scoopPanel(s), con.el);
+  body.append(cachePanel(s), bucketsPanel(), netPanel(s), scoopPanel(s), con.el);
 }
 
 /* ---------- 缓存 ---------- */
@@ -45,6 +47,10 @@ function cachePanel(s) {
     el('span', { class: 'spacer' }),
     el('button', { type: 'button', class: 'btn btn-small', text: '刷新全部', disabled: busy,
       onclick: () => update([]) }),
+    el('button', { type: 'button', class: 'btn btn-small', text: '清除全部', disabled: busy,
+      onclick: () => confirmDialog('清除全部缓存',
+        el('p', { style: 'margin:0' }, ['清除全部缓存，下次搜索会重新下载。']), '清除',
+        () => clean([])) }),
   ]);
   const tbl = table([
     { label: '项目', cell: c => el('span', { class: 'mono', text: c.item }) },
@@ -55,10 +61,31 @@ function cachePanel(s) {
       } },
     { label: '更新时间', cell: c => c.updated ? fmtTime(c.updated) : '—' },
     { label: '大小', cell: c => fmtBytes(c.size) },
-    { label: '', cls: 'td-actions', cell: c => el('button', { type: 'button', class: 'btn btn-small',
-        text: '刷新', disabled: busy, onclick: () => update([c.item]) }) },
+    { label: '', cls: 'td-actions', cell: c => el('span', { class: 'badge-row' }, [
+        el('button', { type: 'button', class: 'btn btn-small', text: '刷新', disabled: busy,
+          onclick: () => update([c.item]) }),
+        el('button', { type: 'button', class: 'btn btn-small', text: '清除', disabled: busy,
+          onclick: () => confirmDialog('清除缓存',
+            el('p', { style: 'margin:0' }, ['清除 ', el('span', { class: 'mono', text: c.item }),
+              ' 缓存，下次搜索会重新下载。']), '清除', () => clean([c.item])) }),
+      ]) },
   ], s.caches || []);
   return el('div', { class: 'panel' }, [head, el('div', { class: 'table-wrap' }, [tbl])]);
+}
+
+async function clean(items) {
+  if (busy) return;
+  busy = true;
+  render();
+  try {
+    await api('/cache/clean', { method: 'POST', body: { items } });
+    await load(); // 重新拉取缓存状态
+  } catch (e) {
+    errorText = e.message;
+  } finally {
+    busy = false;
+    render();
+  }
 }
 
 async function update(items) {
@@ -73,6 +100,78 @@ async function update(items) {
   } catch (e) {
     errorText = e.message;
     render();
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+/* ---------- Scoop 桶 ---------- */
+
+async function loadBuckets() {
+  try {
+    buckets = await api('/buckets');
+  } catch (e) {
+    buckets = { error: e.message, enabled: [], available: {} };
+  }
+  render();
+}
+
+function bucketsPanel() {
+  const head = el('div', { class: 'panel-head' }, [el('h3', {}, ['Scoop 桶'])]);
+  if (!buckets) return el('div', { class: 'panel' }, [head,
+    el('p', { class: 'net-note', text: '读取桶列表…' })]);
+  if (buckets.error) return el('div', { class: 'panel' }, [head,
+    el('p', { class: 'state state-error', style: 'padding:11px 16px', text: buckets.error })]);
+  const enabled = buckets.enabled || [];
+  const parts = [head];
+  parts.push(enabled.length ? el('div', { class: 'table-wrap' }, [table([
+    { label: '名称', cell: b => el('span', { class: 'mono', text: b.name }) },
+    { label: '仓库', cell: b => el('span', { class: 'path-cell mono', text: b.repo || '—', title: b.repo || '' }) },
+    { label: '清单数', cell: b => String(b.manifests) },
+    { label: '来源', cell: b => b.known ? badge('官方', 'good') : badge('自定义', '') },
+    { label: '', cls: 'td-actions', cell: b => el('button', { type: 'button', class: 'btn btn-small',
+        text: '移除', disabled: busy, onclick: () => confirmDialog('移除桶',
+          el('p', { style: 'margin:0' }, ['移除 ', el('span', { class: 'mono', text: b.name }),
+            '，本地文件与缓存会一并删除，索引随之重建。']), '移除',
+          () => bucketAction({ action: 'rm', name: b.name })) }) },
+  ], enabled)]) : el('p', { class: 'net-note', text: '还没有启用的桶。' }));
+  const avail = Object.keys(buckets.available || {}).sort();
+  if (avail.length) {
+    const sel = el('select', { class: 'select' }, avail.map(n => el('option', { value: n, text: n })));
+    const add = el('button', { type: 'button', class: 'btn btn-small', text: '启用', disabled: busy });
+    add.addEventListener('click', () => bucketAction({ action: 'add', name: sel.value }));
+    parts.push(el('div', { class: 'bucket-row' }, [
+      el('span', { class: 'hint', text: '已知桶' }), sel, add,
+    ]));
+  }
+  const cname = el('input', { class: 'version-input', placeholder: '桶名', spellcheck: 'false', autocomplete: 'off' });
+  const repo = el('input', { class: 'version-input', placeholder: 'owner/repo', spellcheck: 'false', autocomplete: 'off' });
+  const cadd = el('button', { type: 'button', class: 'btn btn-small', text: '添加自定义桶', disabled: busy });
+  cadd.addEventListener('click', () => {
+    const n = cname.value.trim();
+    if (n) bucketAction({ action: 'add', name: n, repo: repo.value.trim() });
+  });
+  parts.push(el('div', { class: 'bucket-row' }, [cname, repo, cadd]));
+  return el('div', { class: 'panel' }, parts);
+}
+
+async function bucketAction(req) {
+  if (busy) return;
+  busy = true;
+  render();
+  try {
+    if (req.action === 'rm') {
+      await api('/buckets', { method: 'POST', body: req });
+      await loadBuckets();
+    } else {
+      const job = await api('/buckets', { method: 'POST', body: req });
+      bus.emit('job-started', job);
+      con.open(job.id, 'add bucket ' + req.name);
+      con.el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  } catch (e) {
+    errorText = e.message;
   } finally {
     busy = false;
     render();
@@ -186,8 +285,9 @@ function scoopPanel(s) {
 refreshBtn.addEventListener('click', () => load());
 bus.on('job-finished', (job) => {
   if (job.kind === 'update' || job.kind === 'net') load();
+  if (job.kind === 'bucket') loadBuckets();
 });
 
 export default {
-  activate() { load(); },
+  activate() { load(); if (!buckets) loadBuckets(); },
 };
