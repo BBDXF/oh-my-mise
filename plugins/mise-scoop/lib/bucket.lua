@@ -1,0 +1,80 @@
+-- Bucket handling: download each bucket as a GitHub zip (no git needed; the download goes through
+-- mise's http module, so mise `url_replacements` mirrors apply), extract into the plugin cache,
+-- and locate manifests. Only latest manifests (HEAD) are available; no history.
+local http = require("http")
+local file = require("file")
+local json = require("json")
+local archiver = require("archiver")
+
+local B = {}
+
+B.buckets = {
+    { name = "main", repo = "ScoopInstaller/Main" },
+    { name = "extras", repo = "ScoopInstaller/Extras" },
+    { name = "versions", repo = "ScoopInstaller/Versions" },
+}
+
+local function root() return file.join_path(RUNTIME.cacheDirPath, "buckets") end
+local function dir_of(b) return file.join_path(root(), b.name) end
+
+function B.ensure(b, force)
+    local dir = dir_of(b)
+    if not force and file.exists(file.join_path(dir, ".ok")) then return dir end
+    local zip = file.join_path(root(), b.name .. ".zip")
+    http.download_file({ url = "https://github.com/" .. b.repo .. "/archive/HEAD.zip" }, zip)
+    if file.exists(dir) then file.remove(dir, { recursive = true }) end
+    file.mkdir(dir)
+    archiver.decompress(zip, dir, { strip_components = 1 })
+    file.remove(zip)
+    local f = assert(io.open(file.join_path(dir, ".ok"), "w"))
+    f:write("ok"); f:close()
+    return dir
+end
+
+local function read_json(path)
+    local s = file.read(path)
+    s = s:gsub("^\239\187\191", "") -- strip UTF-8 BOM
+    return json.decode(s)
+end
+
+local function locate(dir, app)
+    local candidates = {
+        file.join_path(dir, "bucket", app .. ".json"),
+        file.join_path(dir, app .. ".json"),
+    }
+    for _, p in ipairs(candidates) do
+        if file.exists(p) then return p end
+    end
+    local hits = file.glob(file.join_path(dir, "bucket", "**", app .. ".json"))
+    return hits and hits[1] or nil
+end
+
+-- tool: "app" or "bucket/app". Returns manifest, bucket_name, path or nil, err
+function B.find(tool)
+    local want_bucket, app = tool:match("^([^/]+)/(.+)$")
+    app = app or tool
+    for _, b in ipairs(B.buckets) do
+        if not want_bucket or want_bucket == b.name then
+            local dir = B.ensure(b)
+            local p = locate(dir, app)
+            if p then return read_json(p), b.name, p end
+        end
+    end
+    return nil, "package '" .. tool .. "' not found in buckets (main, extras, versions)"
+end
+
+-- every app name in all buckets (for list_tools / search)
+function B.list_all()
+    local out = {}
+    for _, b in ipairs(B.buckets) do
+        local dir = B.ensure(b)
+        for _, p in ipairs(file.glob(file.join_path(dir, "bucket", "**", "*.json")) or {}) do
+            local n = p:match("([^/\\]+)%.json$")
+            if n then out[#out + 1] = n end
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+return B
