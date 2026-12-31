@@ -93,6 +93,9 @@ type Brew struct {
 type Aqua struct {
 	Enabled     bool   `toml:"enabled"`
 	RegistryURL string `toml:"registry_url"`
+	// Versions looks up the latest version of the aqua packages in search results (via `mise latest`, cached
+	// with the cache TTL, a few seconds at most). The registry itself has no versions.
+	Versions bool `toml:"versions"`
 }
 
 // Conda: conda-forge package index (needs mise's `conda:` backend). Off by default: a 24 MB download.
@@ -157,7 +160,7 @@ func Default() Config {
 	return Config{
 		Mise:  Mise{Repo: "jdx/mise"},
 		Brew:  Brew{Enabled: runtime.GOOS != "windows", API: "https://formulae.brew.sh/api/formula.json", Casks: runtime.GOOS == "darwin"},
-		Aqua:  Aqua{Enabled: true, RegistryURL: "https://raw.githubusercontent.com/aquaproj/aqua-registry/main/registry.yaml"},
+		Aqua:  Aqua{Enabled: true, Versions: true, RegistryURL: "https://raw.githubusercontent.com/aquaproj/aqua-registry/main/registry.yaml"},
 		Conda: Conda{ChannelURL: "https://conda.anaconda.org/conda-forge"},
 		Scoop: Scoop{
 			Buckets: []string{"main", "extras", "versions", "java", "nerd-fonts"},

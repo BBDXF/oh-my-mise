@@ -29,6 +29,7 @@ api = "https://formulae.brew.sh/api/formula.json"   # index used for discovery o
 [aqua]
 enabled = true
 registry_url = "https://raw.githubusercontent.com/aquaproj/aqua-registry/main/registry.yaml"
+versions = true     # show the latest version of aqua results (looked up with mise latest, cached; a few seconds at most)
 
 # conda-forge: needs the conda: backend of mise; 24 MB index, off by default.
 [conda]

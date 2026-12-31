@@ -73,6 +73,9 @@ func Run(ctx context.Context, cfg config.Config, q string, opt Options, logf ref
 				n++
 				rows = append(rows, Row{"aqua", p.Name, "", p.Desc})
 			}
+			if cfg.Aqua.Versions {
+				aquaVersions(ctx, cfg, rows)
+			}
 		}
 	}
 	if cfg.Conda.Enabled {
@@ -179,4 +182,54 @@ func registrySpecs(ctx context.Context, cfg config.Config) map[string]bool {
 		out[spec] = true
 	}
 	return out
+}
+
+const (
+	aquaLookups = 8               // at most this many network lookups per search
+	aquaBudget  = 8 * time.Second // and at most this long in total
+)
+
+// aquaVersions fills Row.Version of the "aqua" rows: from the version cache when fresh, otherwise (for the
+// first aquaLookups rows) with `mise latest aqua:<id>`, concurrently within a time budget. Failures just
+// leave the version empty (offline-tolerant); a stale cached value is used when the lookup fails.
+func aquaVersions(ctx context.Context, cfg config.Config, rows []Row) {
+	ttl := cfg.CacheTTL()
+	vc := source.LoadAquaVersions()
+	var todo []int
+	for i := range rows {
+		if rows[i].Source != "aqua" {
+			continue
+		}
+		v, fresh := vc.Get(rows[i].Name, ttl)
+		rows[i].Version = v
+		if !fresh && len(todo) < aquaLookups {
+			todo = append(todo, i)
+		}
+	}
+	if len(todo) == 0 {
+		return
+	}
+	bctx, cancel := context.WithTimeout(ctx, aquaBudget)
+	defer cancel()
+	sem := make(chan struct{}, 6)
+	var wg sync.WaitGroup
+	for _, i := range todo {
+		wg.Add(1)
+		go func(r *Row) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			cmd, err := mise.Command(bctx, cfg, "latest", r.Name)
+			if err != nil {
+				return
+			}
+			out, err := cmd.Output()
+			if v := strings.TrimSpace(string(out)); err == nil && v != "" {
+				r.Version = v
+				vc.Put(r.Name, v)
+			}
+		}(&rows[i])
+	}
+	wg.Wait()
+	_ = vc.Save()
 }

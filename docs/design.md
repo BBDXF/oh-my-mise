@@ -87,3 +87,12 @@ All follow the same pattern: compact index under `cache/<item>`, one TTL, refres
   machine's subdir + noarch -> `conda:<name>` (mise's conda backend). `conda.channel_url` accepts a mirror (TUNA/BFSU).
 - `brew casks` (`brew.casks`, default on for macOS): cask.json beside formula.json; GitHub upstreams resolve to `github:`,
   everything else is shown as unsupported with the `brew install --cask` command (omm never runs it).
+
+## Scoop depends / aqua versions
+- `depends`: `plugins/mise-scoop/lib/deps.lua` installs each dependency (recursively, same pipeline, hooks as configured)
+  into `<app>/.omm-deps/<dep>`; `.omm-scoop.json` lists them and `backend_exec_env` merges their PATH/env. Self-contained:
+  removing the app removes its dependencies. omm-provided helpers (7zip, innounp, dark) are skipped; cycles, depth > 5 and
+  missing dependencies (e.g. bucket not enabled) fail before anything is installed for the app itself.
+- aqua versions: registry.yaml has none, so search looks up `mise latest aqua:<id>` for the first 8 uncached aqua rows
+  (8 s total budget, 6 concurrent) and caches them in `cache/aqua/versions.json` under the single TTL. `aqua.versions=false`
+  disables it; failures leave the version blank, a stale cached value is kept.
