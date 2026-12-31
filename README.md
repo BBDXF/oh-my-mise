@@ -63,6 +63,9 @@ omm cache status           # all caches, age, size; one TTL for everything: [cac
 omm search ripgrep
 omm install ripgrep        # shows candidates, asks, then `mise use -g`
 omm net enable mirrors     # optional: GitHub mirror via mise url_replacements
+omm versions ripgrep --last 5  # installable versions (old Scoop versions included)
+omm self-update --check    # newer omm release? (`omm self-update` verifies the sha256 and swaps the binaries)
+omm self-uninstall         # undo PATH/autostart/daemon; --purge also deletes all data
 omm path print|install    # opt-in: put omm + installed tools on PATH (shell rc block / Windows user env); `uninstall` reverts
 omm serve                  # Web GUI + API (+ local proxy, scheduled refresh); Ctrl+C leaves nothing behind
 omm daemon start           # same, in the background; `omm daemon status` prints the login URL

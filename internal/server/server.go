@@ -35,6 +35,8 @@ type Server struct {
 	Jobs    *Jobs
 	// OnConfigChange is called after the config file was rewritten through the API (proxy reconcile etc.).
 	OnConfigChange func()
+	// Shutdown stops the whole daemon (set by daemon.Run); lets `omm daemon stop` work the same on every OS.
+	Shutdown func()
 }
 
 func New(ctx context.Context, addr, token, version string) *Server {
@@ -54,6 +56,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/net/{action}", s.netAction)
 	mux.HandleFunc("GET /api/config", s.getConfig)
 	mux.HandleFunc("PUT /api/config", s.putConfig)
+	mux.HandleFunc("POST /api/shutdown", s.shutdown)
 	mux.HandleFunc("GET /api/jobs", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, s.Jobs.All()) })
 	mux.HandleFunc("GET /api/jobs/{id}", s.job)
 	mux.HandleFunc("GET /api/jobs/{id}/events", s.jobEvents)
@@ -442,4 +445,13 @@ func (s *Server) jobEvents(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, ": keepalive\n\n")
 		}
 	}
+}
+
+func (s *Server) shutdown(w http.ResponseWriter, _ *http.Request) {
+	if s.Shutdown == nil {
+		fail(w, 501, fmt.Errorf("shutdown not available"))
+		return
+	}
+	writeJSON(w, 202, map[string]bool{"ok": true})
+	go func() { time.Sleep(200 * time.Millisecond); s.Shutdown() }()
 }

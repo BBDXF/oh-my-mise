@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"time"
@@ -45,12 +47,16 @@ func Stop() error {
 	if !ok {
 		return fmt.Errorf("daemon is not running")
 	}
-	p, err := os.FindProcess(i.PID)
-	if err != nil {
-		return err
-	}
-	if err := terminate(p); err != nil {
-		return err
+	// graceful first (same on every OS, lets the daemon clean up); signal/kill only if the API refuses
+	c := &Client{Info: i, HTTP: &http.Client{Timeout: 3 * time.Second}}
+	if err := c.do(context.Background(), http.MethodPost, "/api/shutdown", map[string]any{}, nil); err != nil {
+		p, perr := os.FindProcess(i.PID)
+		if perr != nil {
+			return perr
+		}
+		if err := terminate(p); err != nil {
+			return err
+		}
 	}
 	for k := 0; k < 50; k++ {
 		time.Sleep(100 * time.Millisecond)

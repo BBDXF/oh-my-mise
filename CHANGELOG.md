@@ -1,0 +1,14 @@
+# Changelog
+
+## Unreleased
+- Scoop `depends` (installed into the app's own `.omm-deps`, PATH/env merged), aqua versions in search (cached).
+- Web GUI: package info, outdated/upgrade, bucket management, cache clean, setup banner.
+- `omm self-update` (release archive, sha256-verified), `omm self-uninstall [--purge]`, `omm versions <tool>`.
+- Security: the portable mise download is verified against the release's sha256 (mirrors are untrusted transports).
+- `omm daemon stop` is graceful on every OS (API shutdown), `scripts/windows-verify.ps1` for Windows verification.
+
+## v0.1.1
+- Linux `omm` is pure Go (no webkit dependency); the native window lives in `omm-gui`.
+
+## v0.1.0 (withdrawn)
+- First public build; Linux binary required libwebkit2gtk at start-up.

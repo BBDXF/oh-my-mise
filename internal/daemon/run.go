@@ -41,6 +41,7 @@ func Run(ctx context.Context, version, addr string, logf func(string, ...any)) e
 	srv := server.New(ctx, actual, token, version)
 	hp := &proxyManager{logf: logf}
 	srv.OnConfigChange = func() { hp.reconcile(ctx) }
+	srv.Shutdown = cancel
 	hp.reconcile(ctx)
 	go schedule(ctx, logf, hp)
 

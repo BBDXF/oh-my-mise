@@ -129,3 +129,38 @@ func ValidSpec(spec string) error {
 	}
 	return nil
 }
+
+// Versions lists the versions mise can install for a tool (oldest first, as `mise ls-remote`). A bare name
+// that mise does not know is retried as a Scoop package, which also exposes old versions from the bucket history.
+func Versions(ctx context.Context, cfg config.Config, spec string) ([]string, error) {
+	if err := ValidSpec(spec); err != nil {
+		return nil, err
+	}
+	try := func(s string) ([]string, error) {
+		m, err := mise.Command(ctx, cfg, "ls-remote", s)
+		if err != nil {
+			return nil, err
+		}
+		out, err := m.Output()
+		if err != nil {
+			return nil, err
+		}
+		var vs []string
+		for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				vs = append(vs, l)
+			}
+		}
+		return vs, nil
+	}
+	vs, err := try(spec)
+	if (err != nil || len(vs) == 0) && !strings.Contains(spec, ":") && cfg.Scoop.Enabled {
+		if v2, err2 := try("scoop:" + spec); err2 == nil && len(v2) > 0 {
+			return v2, nil
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("mise ls-remote %s: %w", spec, err)
+	}
+	return vs, nil
+}

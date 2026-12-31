@@ -20,6 +20,7 @@ import (
 
 	"github.com/BBDXF/oh-my-mise/internal/cache"
 	"github.com/BBDXF/oh-my-mise/internal/config"
+	"github.com/BBDXF/oh-my-mise/internal/verify"
 )
 
 func exeName() string {
@@ -144,8 +145,9 @@ func platformAsset() (suffix string, err error) {
 type release struct {
 	Tag    string `json:"tag_name"`
 	Assets []struct {
-		Name string `json:"name"`
-		URL  string `json:"browser_download_url"`
+		Name   string `json:"name"`
+		URL    string `json:"browser_download_url"`
+		Digest string `json:"digest"` // "sha256:..."
 	} `json:"assets"`
 }
 
@@ -166,10 +168,13 @@ func Setup(ctx context.Context, cfg config.Config, rewrite func(string) string, 
 	if err := getJSON(ctx, api, &rel); err != nil {
 		return "", fmt.Errorf("query %s: %w (hint: set GITHUB_TOKEN if rate-limited, or mise.version + net.mirrors)", api, err)
 	}
-	var url string
+	var url, want string
 	for _, a := range rel.Assets {
 		if strings.HasSuffix(a.Name, suffix) && strings.HasPrefix(a.Name, "mise-v") {
-			url = a.URL
+			url, want = a.URL, verify.Digest(a.Digest)
+			if want == "" { // older API without digests: the release's SHASUMS256.txt
+				want = sumsFor(ctx, rel, a.Name)
+			}
 			break
 		}
 	}
@@ -186,6 +191,11 @@ func Setup(ctx context.Context, cfg config.Config, rewrite func(string) string, 
 		return "", err
 	}
 	tmp.Close()
+	if want == "" {
+		logf("warning: no sha256 published for this mise release; the download is NOT verified")
+	} else if err := verify.CheckFile(tmp.Name(), want); err != nil {
+		return "", fmt.Errorf("mise download rejected (mirror tampering or corruption?): %w", err)
+	}
 	if err := os.MkdirAll(config.Bin(), 0o755); err != nil {
 		return "", err
 	}
@@ -199,6 +209,21 @@ func Setup(ctx context.Context, cfg config.Config, rewrite func(string) string, 
 		return "", err
 	}
 	return dest, os.Chmod(dest, 0o755)
+}
+
+// sumsFor reads the release's SHASUMS256.txt (fetched directly, not through a mirror) for one asset.
+func sumsFor(ctx context.Context, rel release, asset string) string {
+	for _, a := range rel.Assets {
+		if a.Name != "SHASUMS256.txt" {
+			continue
+		}
+		var b strings.Builder
+		if download(ctx, a.URL, &b) == nil {
+			// mise lists entries like "./mise-v1-linux-x64.tar.gz"
+			return verify.ParseSums(strings.ReplaceAll(b.String(), "./", ""))[asset]
+		}
+	}
+	return ""
 }
 
 func getJSON(ctx context.Context, url string, v any) error {

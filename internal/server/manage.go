@@ -14,6 +14,7 @@ import (
 func (s *Server) routesManage(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/info", s.info)
 	mux.HandleFunc("GET /api/outdated", s.outdated)
+	mux.HandleFunc("GET /api/versions", s.versions)
 	mux.HandleFunc("POST /api/upgrade", s.upgrade)
 	mux.HandleFunc("GET /api/buckets", s.buckets)
 	mux.HandleFunc("POST /api/buckets", s.bucketAction)
@@ -169,4 +170,17 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 		return service.Setup(ctx, cfg, req.Force, w)
 	})
 	writeJSON(w, 202, s.Jobs.Snapshot(job))
+}
+
+func (s *Server) versions(w http.ResponseWriter, r *http.Request) {
+	cfg, ok := s.cfg(w)
+	if !ok {
+		return
+	}
+	vs, err := service.Versions(r.Context(), cfg, r.URL.Query().Get("name"))
+	if err != nil {
+		fail(w, 404, err)
+		return
+	}
+	writeJSON(w, 200, vs)
 }
