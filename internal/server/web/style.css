@@ -413,6 +413,9 @@ code, .mono { font-family: var(--mono); font-size: .95em; }
   font-size: 12.5px;
 }
 .version-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.version-box { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.version-select { font-family: var(--mono); font-size: 12.5px; max-width: 220px; }
+.version-hint { color: var(--muted); font-size: 12.5px; word-break: break-word; }
 .cand-command { margin-top: 11px; }
 .cand-command code {
   display: block;
