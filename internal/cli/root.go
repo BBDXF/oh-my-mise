@@ -10,15 +10,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func stub(use, short string) *cobra.Command {
-	return &cobra.Command{
-		Use: use, Short: short,
-		RunE: func(c *cobra.Command, _ []string) error {
-			return fmt.Errorf("%s: not implemented yet", c.CommandPath())
-		},
-	}
-}
-
 func NewRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "omm",
@@ -27,30 +18,14 @@ func NewRoot() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.AddCommand(
-		searchCmd(), infoCmd(),
-		stub("install <name>", "Resolve candidates, ask for confirmation, then install via mise"),
-		updateCmd(),
-		stub("mise [args...]", "Run the portable mise (isolated dirs)"),
-		stub("doctor", "Check portable home, mise binary, sources, network"),
-		netCmd(), serveCmd(),
+		setupCmd(), updateCmd(), searchCmd(), infoCmd(), installCmd(),
+		miseCmd(), configCmd(), netCmd(), doctorCmd(), serveCmd(),
+		&cobra.Command{
+			Use: "home", Short: "Print the portable home directory",
+			Run: func(c *cobra.Command, _ []string) { fmt.Fprintln(c.OutOrStdout(), config.Home()) },
+		},
 	)
-	root.AddCommand(&cobra.Command{
-		Use: "home", Short: "Print the portable home directory",
-		Run: func(c *cobra.Command, _ []string) { fmt.Fprintln(c.OutOrStdout(), config.Home()) },
-	})
 	return root
-}
-
-func netCmd() *cobra.Command {
-	n := &cobra.Command{Use: "net", Short: "Optional China-env network helpers (off by default)"}
-	n.AddCommand(
-		stub("status", "Show enabled helpers and current best mirrors"),
-		stub("probe", "Refresh and health-check mirror/hosts lists"),
-		stub("enable <mirrors|hosts>", "Enable a helper"),
-		stub("disable <mirrors|hosts>", "Disable a helper"),
-		stub("proxy", "Run the local CONNECT proxy with GitHub IP override"),
-	)
-	return n
 }
 
 func serveCmd() *cobra.Command {
@@ -58,10 +33,13 @@ func serveCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use: "serve", Short: "Start the Web GUI",
 		RunE: func(c *cobra.Command, _ []string) error {
+			if addr == "" {
+				addr = config.MustLoad().Web.Listen
+			}
 			fmt.Fprintln(c.OutOrStdout(), "listening on http://"+addr)
 			return http.ListenAndServe(addr, server.New())
 		},
 	}
-	c.Flags().StringVar(&addr, "addr", "127.0.0.1:7788", "listen address")
+	c.Flags().StringVar(&addr, "addr", "", "listen address (default: web.listen)")
 	return c
 }

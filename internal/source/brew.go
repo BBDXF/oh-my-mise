@@ -43,8 +43,10 @@ type Brew struct {
 	cache []Formula
 }
 
-func NewBrew() *Brew {
-	api := os.Getenv("OMM_BREW_API")
+func NewBrew(api string) *Brew {
+	if v := os.Getenv("OMM_BREW_API"); v != "" {
+		api = v
+	}
 	if api == "" {
 		api = DefaultBrewAPI
 	}

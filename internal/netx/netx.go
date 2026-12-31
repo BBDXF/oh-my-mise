@@ -1,25 +1,8 @@
-// Package netx is the optional China-environment network layer. Disabled by
-// default. Two independent mechanisms:
-//   - Rewriter: explicit URL rewriting to prefix mirrors, for downloads we issue.
-//   - HostsProxy: local HTTP CONNECT proxy that dials chosen GitHub IPs (no MITM).
-//
-// Both draw from a health-checked, cached candidate list (Prober).
+// Package netx is the optional China-environment network layer (all off by default):
+//   - mirrors.go: fetch a MirrorHub-style list, health-probe, rank, cache, and render
+//     mise `url_replacements` (mise's own HTTP client + vfox plugins; no MITM, no proxy).
+//   - hostsproxy.go: local HTTP CONNECT proxy that dials known GitHub IPs (for git/curl etc).
 package netx
 
-import "context"
-
-type Mirror struct {
-	URL       string // prefix, e.g. https://gh-proxy.com/
-	LatencyMS int
-	OK        bool
-}
-
-type Prober interface {
-	// Refresh fetches candidate lists, probes them, ranks and caches the result.
-	Refresh(ctx context.Context) error
-	Best() []Mirror
-}
-
-type Rewriter interface {
-	Rewrite(rawURL string) string // returns rawURL unchanged if disabled/not applicable
-}
+// Attribution is required by the MirrorHub license terms when its list is used.
+const Attribution = "Mirror list by MirrorHub (https://mihsian77.github.io/MirrorHub/) - 节点由 MirrorHub 提供"

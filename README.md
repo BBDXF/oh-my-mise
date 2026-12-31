@@ -31,12 +31,28 @@ and extends it with extra package sources, unified search and GitHub network acc
 
 ## Roadmap
 
-1. [x] Repo skeleton + CLI framework (`omm`, stubs) + `docs/design.md` (draft)
-2. [x] Research: Scoop alternatives — `docs/research/scoop.md`
-3. [x] Research: GitHub proxy / hosts sources — `docs/research/github-proxy.md`
-4. [x] `plugins/mise-scoop` MVP (verified on Linux; Windows pending)
-5. [~] Brew source resolver: `omm update/search/info` done; `omm install` (confirm + write mise config) pending
-6. [ ] Go CLI core, network layer (mirror probing, rewrite/DNS override), Web GUI
+1. [x] Repo skeleton, CLI framework (`omm`)
+2. [x] Research: Scoop alternatives (`docs/research/scoop.md`), GitHub proxy/hosts (`docs/research/github-proxy.md`)
+3. [x] `plugins/mise-scoop`: backend plugin with old versions (bucket commit history); verified on Linux, Windows pending
+4. [x] Brew index -> upstream resolver (`omm update|search|info`)
+5. [x] Unified config (`omm config`, `~/.oh-my-mise/config.toml`)
+6. [x] `omm setup` (portable mise + embedded plugins), `omm mise`, `omm install` (candidates -> confirm -> `mise use -g`), `omm doctor`
+7. [x] Optional China-env helpers: `omm net` (MirrorHub list, health probe, mise `url_replacements`, local CONNECT proxy with hosts/IP override)
+8. [ ] Scoop phase 2: 7-Zip bootstrap, PowerShell hook prelude (from gelato), msi/innosetup
+9. [ ] Web GUI, unified search over more indexes (aqua, scoop buckets)
+10. [ ] Security hardening (checksums for mirrored downloads, signature of mirror list, ...) — deliberately last
+
+## Quick start
+
+```
+omm config init            # writes a commented ~/.oh-my-mise/config.toml
+omm setup                  # portable mise (+ scoop plugin on Windows)
+omm update                 # download the brew index
+omm search ripgrep
+omm install ripgrep        # shows candidates, asks, then `mise use -g`
+omm net enable mirrors     # optional: GitHub mirror via mise url_replacements
+omm net proxy              # optional: local CONNECT proxy with GitHub IP override
+```
 
 ## Layout
 

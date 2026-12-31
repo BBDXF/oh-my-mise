@@ -14,7 +14,7 @@ func TestStats(t *testing.T) {
 	if os.Getenv("OMM_STATS") == "" {
 		t.Skip("set OMM_STATS=1")
 	}
-	b := source.NewBrew()
+	b := source.NewBrew("")
 	ps, err := b.Search(context.Background(), "", 0)
 	if err != nil {
 		t.Fatal(err)
