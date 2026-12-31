@@ -42,7 +42,7 @@ and extends it with extra package sources, unified search and GitHub network acc
 9. [x] CLI completion: list/uninstall/activate/env/bucket/upgrade/outdated/which/exec, `--json`
 10. [x] Daemon + Web GUI: `omm serve` / `omm daemon`, local proxy and scheduled refresh in one process, autostart templates
 11. [x] More indexes in unified search: aqua-registry (on), conda-forge (opt-in, `conda.enabled`), Homebrew casks (macOS)
-12. [ ] winget index, Scoop `depends`, native OS window
+12. [ ] Scoop `depends`, native OS window (winget dropped: its packages are mostly exe/msi installers that need admin, which a portable setup cannot use)
 13. [ ] Security hardening (checksums for mirrored downloads, signature of mirror list, ...) — deliberately last
 
 ## Quick start
