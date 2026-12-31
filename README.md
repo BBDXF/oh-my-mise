@@ -1,14 +1,51 @@
-# mise-hub
+# oh-my-mise
 
-Cross-platform (Go CLI + Web GUI) companion for [mise](https://mise.jdx.dev): bundles a portable mise,
-a Scoop backend plugin (Windows), a Homebrew-index resolver (maps brew formulae to mise-installable
-upstreams after user confirmation), unified search, and GitHub proxy / hosts support for CN networks.
+> Make [mise](https://mise.jdx.dev) friendlier: one portable toolbox, more package sources, and working downloads in mainland China — without a VPN.
+
+**oh-my-mise** is a cross-platform companion for mise: a Go CLI plus a Web GUI that bundles a portable mise
+and extends it with extra package sources, unified search and GitHub network acceleration.
+
+## Why
+
+- On Windows, [Scoop](https://scoop.sh) has the richest catalog; on Linux, mise is the best fit; Homebrew has ~7,000 Linux formulae.
+  There is no single tool that unifies them, and none of them work well in China without a proxy.
+- mise is extensible (vfox/Lua backend plugins) but has no Scoop or Homebrew source, and no friendly search/GUI.
+
+## Goals
+
+1. **Scoop backend for mise (Windows)** — a vfox backend plugin (`plugins/mise-scoop`) that installs Scoop-bucket
+   packages through mise (`mise use scoop:<app>`) without needing Scoop itself. Start with "simple" manifests
+   (url + hash + bin); fall back clearly for packages that need PowerShell installer scripts.
+   Builds on the semantics of existing Scoop re-implementations (hok/libscoop, rake, sfsu, ...).
+2. **Homebrew as an index source (Linux/macOS)** — use brew's formula metadata only as a *discovery index*.
+   Resolve each formula to its upstream project (GitHub / GitLab / npm / PyPI / crates.io), propose the
+   mise-supported way to install it (`aqua:`, `github:`, `npm:`, `pipx:`, `cargo:`), and install only after
+   the user confirms. Source-only or dependency-heavy formulae are flagged as unsupported.
+3. **Cross-platform CLI + Web GUI** (Go; native OS window later) that:
+   - embeds a **portable mise** (isolated data/config/cache dirs, no system pollution) plus the two features above;
+   - provides **unified search** across mise registry, aqua registry, Scoop buckets and the Homebrew index;
+   - provides **public GitHub proxy / hosts-IP support**: dynamic, health-checked mirror lists and DNS/IP
+     overrides, with checksum verification so third-party mirrors are not blindly trusted.
 
 ## Roadmap
-1. Research: Scoop re-implementations (docs/research/scoop.md)
-2. Research: GitHub proxy / hosts sources (docs/research/github-proxy.md)
-3. `plugins/mise-scoop` — vfox backend plugin (Lua)
-4. Brew source resolver (formula.json -> github:/aqua:/npm:/pipx:/cargo: candidates, confirm, install)
-5. Go CLI core + local rewrite proxy + Web GUI
 
-See docs/research for findings.
+1. [x] Repo skeleton
+2. [ ] Research: Scoop alternatives — `docs/research/scoop.md`
+3. [ ] Research: GitHub proxy / hosts sources — `docs/research/github-proxy.md`
+4. [ ] `plugins/mise-scoop` (Lua vfox backend plugin)
+5. [ ] Brew source resolver (formula.json → mise install candidates → confirm → install)
+6. [ ] Go CLI core, network layer (mirror probing, rewrite/DNS override), Web GUI
+
+## Layout
+
+```
+cmd/            Go CLI entrypoints
+internal/       core libraries
+plugins/        mise plugins (Lua)
+web/            Web GUI
+docs/research/  research notes
+```
+
+## Status
+
+Early planning/research. Nothing is released yet.
