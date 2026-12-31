@@ -12,6 +12,7 @@ the program (delete that folder to use ~/.oh-my-mise instead, or set OMM_HOME).
      omm install ripgrep
 3. Web GUI                                                          图形界面
      omm gui            (native window; browser if the build has no web view)
+     omm-gui            (tray icon + window; closing the window keeps the tray, menu 退出 stops it)
      omm serve          (Web server in the foreground, prints the login URL)
 4. Optional                                                          可选
      omm path install   put omm and your tools on PATH (reversible: omm path uninstall)

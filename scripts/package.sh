@@ -19,6 +19,9 @@ build() { GOOS=$GOOS GOARCH=$GOARCH go build -trimpath "$@"; }
 if [ "$GUI" = gui ] && [ "$GOOS" = darwin ]; then
   if CGO_ENABLED=1 build -tags gui -ldflags "$LD" -o "$STAGE/omm$EXT" ./cmd/omm; then
     echo "built with native window support (-tags gui)"
+    # tray + window launcher (cgo: Cocoa status item)
+    CGO_ENABLED=1 build -tags gui -ldflags "$LD" -o "$STAGE/omm-gui" ./cmd/omm-gui \
+      || echo "::warning::omm-gui (tray) build failed for darwin/$GOARCH"
   else
     echo "::warning::gui build failed for $GOOS/$GOARCH, falling back to the pure-Go build (browser GUI)"
     CGO_ENABLED=0 build -ldflags "$LD" -o "$STAGE/omm$EXT" ./cmd/omm
@@ -27,7 +30,7 @@ else
   CGO_ENABLED=0 build -ldflags "$LD" -o "$STAGE/omm$EXT" ./cmd/omm
   if [ "$GUI" = gui ] && [ "$GOOS" = linux ]; then
     if CGO_ENABLED=1 build -tags gui -ldflags "$LD" -o "$STAGE/omm-gui" ./cmd/omm-gui; then
-      echo "built omm-gui (native window, needs libwebkit2gtk-4.1 at run time)"
+      echo "built omm-gui (tray + native window, needs libwebkit2gtk-4.1 at run time)"
     else
       echo "::warning::omm-gui build failed for linux/$GOARCH; the GUI opens in the browser"
     fi

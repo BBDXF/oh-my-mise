@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- `omm-gui` now has a system-tray icon (open window, refresh caches, check for updates, quit); closing the window keeps the tray. `omm-gui --no-tray` = plain window. On desktops without a tray host (stock GNOME) it falls back to a plain window. Unverified on real desktops.
+
 ## v0.2.0 (2026-01-01)
 - Scoop `depends` (installed into the app's own `.omm-deps`, PATH/env merged), aqua versions in search (cached).
 - Web GUI: package info, outdated/upgrade, bucket management, cache clean, setup banner.
