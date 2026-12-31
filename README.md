@@ -45,6 +45,14 @@ and extends it with extra package sources, unified search and GitHub network acc
 12. [ ] Scoop `depends`, native OS window (winget dropped: its packages are mostly exe/msi installers that need admin, which a portable setup cannot use)
 13. [ ] Security hardening (checksums for mirrored downloads, signature of mirror list, ...) — deliberately last
 
+## Install (release archive)
+
+Download the archive for your OS/arch from the GitHub release (`omm-<version>-<os>-<arch>.tar.gz` / `.zip`, with
+`SHA256SUMS`), unpack anywhere, run `omm setup`. The archive contains `omm`, `QUICKSTART.txt` and an `omm-data/`
+folder (its presence = portable mode: all data stays next to the binary). Windows also has `omm-gui.exe`
+(no console window). Releases are built by `.github/workflows/release.yml` on a `v*` tag; `scripts/package.sh`
+builds one archive locally.
+
 ## Quick start
 
 ```

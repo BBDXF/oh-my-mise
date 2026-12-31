@@ -1,0 +1,82 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:   # manual run: builds the archives as workflow artifacts (no GitHub release)
+
+permissions:
+  contents: write
+
+jobs:
+  # Linux and macOS are built on native runners so the native-window (cgo, -tags gui) build works.
+  # scripts/package.sh falls back to the pure-Go build if that does not compile.
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04,     goos: linux,  goarch: amd64 }
+          - { os: ubuntu-22.04-arm, goos: linux,  goarch: arm64 }
+          - { os: macos-13,         goos: darwin, goarch: amd64 }
+          - { os: macos-14,         goos: darwin, goarch: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: GUI build dependencies (Linux)
+        if: matrix.goos == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+      - name: Default config
+        run: |
+          go build -o /tmp/omm ./cmd/omm
+          OMM_CONFIG=dist/config.toml /tmp/omm config init
+      - name: Package
+        shell: bash
+        run: |
+          V=${GITHUB_REF_NAME:-dev}; [ "${GITHUB_REF_TYPE}" = tag ] || V=dev-$(git rev-parse --short HEAD)
+          scripts/package.sh ${{ matrix.goos }} ${{ matrix.goarch }} "$V" out gui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omm-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: out/*.tar.gz
+
+  windows:
+    runs-on: ubuntu-latest   # pure Go (WebView2 needs no cgo): cross-compiled
+    strategy:
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Default config
+        run: |
+          go build -o /tmp/omm ./cmd/omm
+          OMM_CONFIG=dist/config.toml /tmp/omm config init
+      - name: Package
+        run: |
+          V=${GITHUB_REF_NAME:-dev}; [ "${GITHUB_REF_TYPE}" = tag ] || V=dev-$(git rev-parse --short HEAD)
+          scripts/package.sh windows ${{ matrix.goarch }} "$V" out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omm-windows-${{ matrix.goarch }}
+          path: out/*.zip
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [unix, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Checksums
+        run: cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true
