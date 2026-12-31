@@ -52,6 +52,7 @@ func Env(cfg config.Config) []string {
 		"MISE_CACHE_DIR="+config.MiseCache(),
 		"OMM_SCOOP_BUCKETS="+strings.Join(cfg.Scoop.Buckets, ","),
 		"OMM_SCOOP_BUCKET_TTL="+scoopTTLHours(cfg),
+		"OMM_SCOOP_HOOKS="+boolEnv(cfg.Scoop.Hooks),
 	)
 	var extra []string
 	for n, r := range cfg.Scoop.ExtraBuckets {
@@ -281,4 +282,11 @@ func scoopTTLHours(cfg config.Config) string {
 		return "24"
 	}
 	return strconv.FormatFloat(d.Hours(), 'f', -1, 64)
+}
+
+func boolEnv(b bool) string {
+	if b {
+		return "1"
+	}
+	return "0"
 }

@@ -59,7 +59,7 @@ func searchCmd() *cobra.Command {
 						continue
 					}
 					for _, p := range pk {
-						fmt.Fprintf(w, "%-5s %-24s %s\n", m.Name, p.Name, p.Desc)
+						fmt.Fprintf(w, "%-6s %-24s %-12s %s\n", m.Name, p.Name, p.Version, p.Desc)
 					}
 				}
 			}

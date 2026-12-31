@@ -69,6 +69,9 @@ type Scoop struct {
 	Buckets []string `toml:"buckets"`
 	// ExtraBuckets adds custom buckets: name = "owner/repo".
 	ExtraBuckets map[string]string `toml:"extra_buckets"`
+	// Hooks runs PowerShell hook scripts of manifests (pre_install/installer/post_install) via the bundled
+	// prelude (Windows). false = such packages are refused.
+	Hooks bool `toml:"hooks"`
 	// RefreshTTL: how long a downloaded bucket is reused before re-downloading (stale copy is used if refresh fails).
 	RefreshTTL string `toml:"refresh_ttl"`
 	// Enabled installs/links the embedded mise-scoop plugin in `omm setup` (default: Windows only).
@@ -110,6 +113,7 @@ func Default() Config {
 			Buckets:    []string{"main", "extras", "versions", "java", "nerd-fonts"},
 			Enabled:    runtime.GOOS == "windows",
 			RefreshTTL: "24h",
+			Hooks:      true,
 		},
 		Net: Net{
 			MirrorSource: "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/data/github/mirrors.json",

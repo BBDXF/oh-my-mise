@@ -76,18 +76,56 @@ function M.kind(filename)
     return "other"
 end
 
--- Returns true, or false + reason. MVP only handles script-free, archive/portable manifests.
-function M.check_simple(m, key)
-    if m.innosetup then return false, "uses InnoSetup (phase 2)" end
-    for _, p in ipairs({ "installer", "pre_install", "post_install" }) do
-        if M.arch_specific(m, p, key) ~= nil then return false, "has " .. p .. " script (needs Scoop/PowerShell)" end
+local HOOKS = { "installer", "pre_install", "post_install" }
+
+-- True if the manifest carries PowerShell for this arch (needs the hook runner).
+function M.uses_scripts(m, key)
+    for _, p in ipairs(HOOKS) do
+        local v = M.arch_specific(m, p, key)
+        if v ~= nil then
+            if p ~= "installer" then return true end
+            -- installer object: only .script is PowerShell; file/args is a plain program
+            if type(v) == "table" and v.script ~= nil then return true end
+        end
     end
-    for _, u in ipairs(M.as_list(M.arch_specific(m, "url", key))) do
-        local _, name = M.split_url(u)
-        local k = M.kind(name)
-        if k == "msi" then return false, "msi package (phase 2)" end
+    return false
+end
+
+-- true, or false + reason. Scripts are allowed only when hooks are enabled.
+function M.check_supported(m, key, hooks)
+    if not hooks and M.uses_scripts(m, key) then
+        return false, "has PowerShell hook scripts and hooks are disabled (scoop.hooks=false)"
     end
     return true
+end
+
+-- Script lines of a hook (string or array) -> list of lines
+function M.script_lines(v)
+    if v == nil then return {} end
+    if type(v) == "string" then return { v } end
+    local out = {}
+    for _, l in ipairs(v) do out[#out + 1] = tostring(l) end
+    return out
+end
+
+-- installer: { file?, args?, script?, keep? }; returns normalized table or nil
+function M.installer(m, key)
+    local v = M.arch_specific(m, "installer", key)
+    if type(v) ~= "table" then return nil end
+    return { file = v.file, args = M.as_list(v.args), script = M.script_lines(v.script), keep = v.keep }
+end
+
+-- persist entries -> list of { source=, target= }
+function M.persist(m, key)
+    local out = {}
+    local p = m.persist
+    if p == nil then return out end
+    if type(p) == "string" then p = { p } end
+    for _, e in ipairs(p) do
+        if type(e) == "string" then out[#out + 1] = { source = e, target = e }
+        elseif type(e) == "table" then out[#out + 1] = { source = e[1], target = e[2] or e[1] } end
+    end
+    return out
 end
 
 -- bin: "a.exe" | {"a.exe", ["b.exe","alias"], ...} | [target, alias, args]

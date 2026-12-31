@@ -14,6 +14,7 @@ import (
 type Package struct {
 	Manager string
 	Name    string
+	Version string // when the manager's search output includes it (pacman, apk, winget)
 	Desc    string
 }
 
@@ -166,7 +167,11 @@ func parsePacman(out string) []Package { // "repo/name version [flags]" then "  
 		if i := strings.Index(name, "/"); i >= 0 {
 			name = name[i+1:]
 		}
-		r = append(r, Package{Name: name})
+		ver := ""
+		if len(f) > 1 {
+			ver = f[1]
+		}
+		r = append(r, Package{Name: name, Version: ver})
 	}
 	return r
 }
@@ -196,7 +201,9 @@ func parseApk(out string) []Package { // "name-1.2.3-r0 - description"
 		if !ok {
 			n = l
 		}
-		r = append(r, Package{Name: apkVer.ReplaceAllString(strings.TrimSpace(n), ""), Desc: strings.TrimSpace(d)})
+		n = strings.TrimSpace(n)
+		name := apkVer.ReplaceAllString(n, "")
+		r = append(r, Package{Name: name, Version: strings.TrimPrefix(strings.TrimPrefix(n, name), "-"), Desc: strings.TrimSpace(d)})
 	}
 	return r
 }
@@ -216,7 +223,11 @@ func parseWinget(out string) []Package { // table: Name  Id  Version  Source, af
 		}
 		c := cols2.Split(l, -1)
 		if len(c) >= 2 {
-			r = append(r, Package{Name: strings.TrimSpace(c[1]), Desc: strings.TrimSpace(c[0])})
+			ver := ""
+			if len(c) >= 3 {
+				ver = strings.TrimSpace(c[2])
+			}
+			r = append(r, Package{Name: strings.TrimSpace(c[1]), Version: ver, Desc: strings.TrimSpace(c[0])})
 		}
 	}
 	return r

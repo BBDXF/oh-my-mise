@@ -19,6 +19,7 @@ ttl = "24h"         # refresh the cached index when older than this ("0" = only 
 [scoop]
 # enabled = false   # install/link the bundled mise-scoop plugin in 'omm setup' (default: true on Windows)
 buckets = ["main", "extras", "versions", "java", "nerd-fonts"]
+hooks = true        # run manifests' PowerShell hook scripts (needs Windows); false = refuse such packages
 refresh_ttl = "24h" # re-download buckets after this long (stale copy is used if the refresh fails)
 # known: main extras versions java nerd-fonts games nonportable php nirsoft sysinternals
 # [scoop.extra_buckets]

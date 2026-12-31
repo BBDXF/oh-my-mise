@@ -12,7 +12,7 @@ func TestParsers(t *testing.T) {
 		t.Errorf("dnf: %+v", dnf)
 	}
 	pac := parsePacman("extra/ripgrep 14.1.1-1 [installed]\n    A search tool that combines grep\nextra/ripgrep-all 0.10-1\n    wrapper\n")
-	if len(pac) != 2 || pac[0].Name != "ripgrep" || pac[0].Desc != "A search tool that combines grep" {
+	if len(pac) != 2 || pac[0].Name != "ripgrep" || pac[0].Version != "14.1.1-1" || pac[0].Desc != "A search tool that combines grep" {
 		t.Errorf("pacman: %+v", pac)
 	}
 	zyp := parseZypper("S | Name | Summary | Type\n--+------+---------+-----\n  | ripgrep | Fast grep | package\n")
@@ -20,11 +20,11 @@ func TestParsers(t *testing.T) {
 		t.Errorf("zypper: %+v", zyp)
 	}
 	apk := parseApk("ripgrep-14.1.0-r0 - A search tool\nripgrep-doc-14.1.0-r0 - docs\n")
-	if len(apk) != 2 || apk[0].Name != "ripgrep" || apk[1].Name != "ripgrep-doc" {
+	if len(apk) != 2 || apk[0].Name != "ripgrep" || apk[0].Version != "14.1.0-r0" || apk[1].Name != "ripgrep-doc" {
 		t.Errorf("apk: %+v", apk)
 	}
 	wg := parseWinget("Name      Id                      Version Source\n---------------------------------------------\nRipgrep   BurntSushi.ripgrep.MSVC  14.1.1  winget\n")
-	if len(wg) != 1 || wg[0].Name != "BurntSushi.ripgrep.MSVC" {
+	if len(wg) != 1 || wg[0].Name != "BurntSushi.ripgrep.MSVC" || wg[0].Version != "14.1.1" {
 		t.Errorf("winget: %+v", wg)
 	}
 }

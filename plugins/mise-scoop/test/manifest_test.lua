@@ -33,12 +33,20 @@ eq(M.norm_hash("crc:12"), nil, "bad type")
 eq(M.kind("a.zip"), "zip", "zip"); eq(M.kind("a.tar.gz"), "tar", "tar"); eq(M.kind("a.tgz"), "7z", "tgz")
 eq(M.kind("dl.7z"), "7z", "7z"); eq(M.kind("a.msi"), "msi", "msi"); eq(M.kind("a.exe"), "exe", "exe")
 
--- simple
-eq(M.check_simple({ url = "https://x/a.zip" }, "64bit"), true, "simple")
-eq(M.check_simple({ pre_install = "x", url = "u" }, "64bit"), false, "pre_install")
-eq(M.check_simple({ innosetup = true, url = "u" }, "64bit"), false, "inno")
-eq(M.check_simple({ url = "https://x/a.msi" }, "64bit"), false, "msi")
-eq(M.check_simple({ architecture = { ["64bit"] = { post_install = "x", url = "u" } } }, "64bit"), false, "arch post_install")
+-- scripts / support
+eq(M.uses_scripts({ url = "u" }, "64bit"), false, "no scripts")
+eq(M.uses_scripts({ pre_install = "x" }, "64bit"), true, "pre_install")
+eq(M.uses_scripts({ architecture = { ["64bit"] = { post_install = "x" } } }, "64bit"), true, "arch post_install")
+eq(M.uses_scripts({ installer = { script = "x" } }, "64bit"), true, "installer script")
+eq(M.uses_scripts({ installer = { file = "a.exe", args = { "/S" } } }, "64bit"), false, "installer file only")
+eq(M.check_supported({ pre_install = "x" }, "64bit", false), false, "hooks off rejects scripts")
+eq(M.check_supported({ pre_install = "x" }, "64bit", true), true, "hooks on accepts scripts")
+eq(M.check_supported({ innosetup = true, url = "a.exe" }, "64bit", false), true, "inno ok")
+local ins = M.installer({ installer = { file = "x.exe", args = { "/S", "/D=$dir" }, keep = true } }, "64bit")
+eq(ins.file, "x.exe", "inst file"); eq(#ins.args, 2, "inst args"); eq(ins.keep, true, "inst keep")
+eq(#M.script_lines({ "a", "b" }), 2, "lines"); eq(M.script_lines("a")[1], "a", "line str")
+local pe = M.persist({ persist = { "data", { "cfg.ini", "settings.ini" } } }, "64bit")
+eq(#pe, 2, "persist n"); eq(pe[1].target, "data", "persist t1"); eq(pe[2].source, "cfg.ini", "persist s2"); eq(pe[2].target, "settings.ini", "persist t2")
 
 -- bins
 local b = M.bins({ bin = "bin\\rg.exe" }, "64bit")
