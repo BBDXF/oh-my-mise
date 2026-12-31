@@ -27,10 +27,9 @@ func NewRoot() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.AddCommand(
-		stub("search <query>", "Search across mise/aqua/scoop/brew indexes"),
-		stub("info <name>", "Show a package and its mise install candidates"),
+		searchCmd(), infoCmd(),
 		stub("install <name>", "Resolve candidates, ask for confirmation, then install via mise"),
-		stub("update", "Refresh source indexes"),
+		updateCmd(),
 		stub("mise [args...]", "Run the portable mise (isolated dirs)"),
 		stub("doctor", "Check portable home, mise binary, sources, network"),
 		netCmd(), serveCmd(),

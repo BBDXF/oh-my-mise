@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
 )
@@ -24,4 +25,21 @@ func Command(ctx context.Context, args ...string) *exec.Cmd {
 	c := exec.CommandContext(ctx, "mise", args...)
 	c.Env = Env()
 	return c
+}
+
+// Registry returns mise registry short name -> preferred backend spec, parsed from
+// `mise registry`. Returns nil if mise is unavailable (resolution then skips this step).
+func Registry(ctx context.Context) map[string]string {
+	out, err := Command(ctx, "registry").Output()
+	if err != nil {
+		return nil
+	}
+	m := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 2 {
+			m[f[0]] = f[1]
+		}
+	}
+	return m
 }

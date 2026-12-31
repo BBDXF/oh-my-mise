@@ -32,10 +32,10 @@ and extends it with extra package sources, unified search and GitHub network acc
 ## Roadmap
 
 1. [x] Repo skeleton + CLI framework (`omm`, stubs) + `docs/design.md` (draft)
-2. [ ] Research: Scoop alternatives — `docs/research/scoop.md`
-3. [ ] Research: GitHub proxy / hosts sources — `docs/research/github-proxy.md`
-4. [ ] `plugins/mise-scoop` (Lua vfox backend plugin)
-5. [ ] Brew source resolver (formula.json → mise install candidates → confirm → install)
+2. [x] Research: Scoop alternatives — `docs/research/scoop.md`
+3. [~] Research: GitHub proxy / hosts sources — `docs/research/github-proxy.md` (in progress)
+4. [x] `plugins/mise-scoop` MVP (verified on Linux; Windows pending)
+5. [~] Brew source resolver: `omm update/search/info` done; `omm install` (confirm + write mise config) pending
 6. [ ] Go CLI core, network layer (mirror probing, rewrite/DNS override), Web GUI
 
 ## Layout

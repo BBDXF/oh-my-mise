@@ -1,0 +1,182 @@
+package source
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/BBDXF/oh-my-mise/internal/config"
+)
+
+// DefaultBrewAPI is the official index; set OMM_BREW_API to a mirror
+// (e.g. https://mirrors.ustc.edu.cn/homebrew-bottles/api/formula.json).
+const DefaultBrewAPI = "https://formulae.brew.sh/api/formula.json"
+
+// Formula is the subset of the Homebrew formula JSON we use.
+type Formula struct {
+	Name         string   `json:"name"`
+	Desc         string   `json:"desc"`
+	Homepage     string   `json:"homepage"`
+	Deprecated   bool     `json:"deprecated"`
+	Disabled     bool     `json:"disabled"`
+	Dependencies []string `json:"dependencies"`
+	Versions     struct {
+		Stable string `json:"stable"`
+	} `json:"versions"`
+	URLs struct {
+		Stable struct {
+			URL string `json:"url"`
+		} `json:"stable"`
+	} `json:"urls"`
+}
+
+// Brew is the Homebrew formula index (discovery only; never installs from brew).
+type Brew struct {
+	API   string
+	Path  string // cache file
+	cache []Formula
+}
+
+func NewBrew() *Brew {
+	api := os.Getenv("OMM_BREW_API")
+	if api == "" {
+		api = DefaultBrewAPI
+	}
+	return &Brew{API: api, Path: filepath.Join(config.Cache(), "brew-formula.json")}
+}
+
+func (b *Brew) Name() string { return "brew" }
+
+func (b *Brew) Update(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.API, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("brew index: HTTP %d from %s", resp.StatusCode, b.API)
+	}
+	if err := os.MkdirAll(filepath.Dir(b.Path), 0o755); err != nil {
+		return err
+	}
+	tmp := b.Path + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, resp.Body); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	// validate before replacing the cache: mirrors sometimes truncate or return empty bodies
+	data, err := os.ReadFile(tmp)
+	if err != nil {
+		return err
+	}
+	var probe []Formula
+	if err := json.Unmarshal(data, &probe); err != nil || len(probe) < 1000 {
+		os.Remove(tmp)
+		return fmt.Errorf("brew index from %s is invalid or truncated (%d bytes, %d formulae): %v", b.API, len(data), len(probe), err)
+	}
+	b.cache = nil
+	return os.Rename(tmp, b.Path)
+}
+
+func (b *Brew) load() ([]Formula, error) {
+	if b.cache != nil {
+		return b.cache, nil
+	}
+	data, err := os.ReadFile(b.Path)
+	if err != nil {
+		return nil, fmt.Errorf("brew index not downloaded (run `omm update`): %w", err)
+	}
+	var fs []Formula
+	if err := json.Unmarshal(data, &fs); err != nil {
+		return nil, err
+	}
+	out := fs[:0]
+	for _, f := range fs {
+		if !f.Deprecated && !f.Disabled {
+			out = append(out, f)
+		}
+	}
+	b.cache = out
+	return out, nil
+}
+
+func toPackage(f Formula) Package {
+	return Package{Source: "brew", Name: f.Name, Version: f.Versions.Stable, Desc: f.Desc,
+		Homepage: f.Homepage, Upstream: f.URLs.Stable.URL, Raw: f}
+}
+
+// Get returns an exact-name formula.
+func (b *Brew) Get(name string) (Package, bool) {
+	fs, err := b.load()
+	if err != nil {
+		return Package{}, false
+	}
+	for _, f := range fs {
+		if f.Name == name {
+			return toPackage(f), true
+		}
+	}
+	return Package{}, false
+}
+
+// Search ranks exact name > name prefix > name contains > description contains.
+func (b *Brew) Search(_ context.Context, q string, limit int) ([]Package, error) {
+	fs, err := b.load()
+	if err != nil {
+		return nil, err
+	}
+	q = strings.ToLower(q)
+	type hit struct {
+		p     Package
+		score int
+	}
+	var hits []hit
+	for _, f := range fs {
+		n := strings.ToLower(f.Name)
+		s := 0
+		switch {
+		case n == q:
+			s = 4
+		case strings.HasPrefix(n, q):
+			s = 3
+		case strings.Contains(n, q):
+			s = 2
+		case strings.Contains(strings.ToLower(f.Desc), q):
+			s = 1
+		}
+		if s > 0 {
+			hits = append(hits, hit{toPackage(f), s})
+		}
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].score != hits[j].score {
+			return hits[i].score > hits[j].score
+		}
+		return hits[i].p.Name < hits[j].p.Name
+	})
+	if limit > 0 && len(hits) > limit {
+		hits = hits[:limit]
+	}
+	out := make([]Package, len(hits))
+	for i, h := range hits {
+		out[i] = h.p
+	}
+	return out, nil
+}
