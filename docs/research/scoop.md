@@ -589,3 +589,26 @@ for downloads (hashes still verify content).
   https://github.com/jdx/mise/blob/main/crates/mise-system-packages/src/scoop.rs,
   jdx/mise discussions #13311, #5620; PRs #13324, #7369.
 - Buckets/schema background: Scoop wiki (Saved-Apps/Manifest, buckets) — cited where marked **[U]**.
+---
+
+## 10. Addendum (2026-12-31): versions, default buckets, 7z, PowerShell hooks
+
+**Versions** [V]: bucket commits are named `<app>: Update to version <v>` (ripgrep: 15 such commits in one API page; vscode likewise).
+One `GET api.github.com/repos/<repo>/commits?path=bucket/<app>.json&per_page=100` gives a version->sha index; the old manifest is a raw
+fetch at that sha. Implemented in `plugins/mise-scoop/lib/history.lua`; verified on Linux: `mise ls-remote scoop:ripgrep` -> 11.0.2..16.0.0,
+`mise install scoop:ripgrep@14.1.0` OK. Limits: 100 commits/page (no pagination yet), API rate limit (mise injects token on api.github.com),
+old URLs may be dead, other buckets may not follow the commit naming. Versions bucket (653) = parallel majors/channels (cuda 32, nodejs 19, php 15, python 12 ...) -> use `scoop:versions/<name>`.
+
+**Buckets** (stars 2026-12-31): Extras 2200, Main 1899, nerd-fonts(matthewjberger) 467, Games 376, Java 316, Versions 299, Nirsoft 177, Nonportable 118, PHP 57, Sysinternals 55;
+third-party CN-friendly: chawyehsu/dorado 1243, duzyn/scoop-cn 618, lzwme/scoop-proxy-cn 435. Default enabled: main, extras, versions, java, nerd-fonts; others via env.
+
+**7z**: every implementation shells out to 7-Zip (hok included). `mise registry`: `7zip`/`7z` -> `aqua:ip7z/7zip`; on Windows aqua uses `7zNNNN-extra.7z` -> `7za.exe`
+(whether mise unpacks .7z natively: unverified). ip7z/7zip releases also ship `7zr.exe` (standalone, .7z only) = bootstrap for extracting extra.7z; `.msi`/`-x64.exe` also exist.
+
+**PowerShell hooks** (4260 main+extras manifests; 1335 = 31% have scripts): most are plain PS using `$dir` (1263), `$persist_dir` (468), Remove-Item/Test-Path/New-Item/Set-Content/Copy-Item;
+Scoop helpers used: Expand-7zipArchive 229, ensure 83, Invoke-ExternalCommand 43, Expand-MsiArchive 26, Expand-InnoArchive 14, Set-EnvVar 12, Add-Path 10. Existing preludes to reuse:
+- `usegelato/gelato` crates/gelato/src/prelude.ps1 (470 lines, **MIT**) + script.rs (runs hook via `powershell -File`, vars through env, BOM, env-change file)
+- `DarbotLM/scooper` crates/scoop-rs/src/internal/ps.rs (Apache-2.0, ~1000 lines incl. prelude)
+- `nidara-duo/rake` rake-core/src/infra/script.rs (585 lines; single-quote escaping; optional dot-sourcing of Scoop lib)
+- `sfsu` src/scripts.rs (Apache-2.0, writes script file + runs powershell)
+- Scoop-Core (Shovel) is the original PS code.
