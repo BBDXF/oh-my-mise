@@ -1,4 +1,6 @@
-# mise-scoop (WIP, untested on Windows)
+# mise-scoop (WIP)
+
+Verified on Linux with mise 2026.12.22 (`ls-remote`, `install` of ripgrep/jq/fd: bucket zip download, hash check, extract, PATH). Not yet run on Windows.
 
 mise vfox **backend plugin**: `mise use scoop:<app>` installs a Scoop-bucket package without Scoop.
 
