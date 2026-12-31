@@ -90,3 +90,7 @@ docs/research/  research notes
 ## Status
 
 Early planning/research. Nothing is released yet.
+
+## License
+
+MIT, see `LICENSE`. Third-party components: `dist/THIRD-PARTY.txt`.
