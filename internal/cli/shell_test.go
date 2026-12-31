@@ -14,7 +14,8 @@ func TestActivateScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(sh, `export MISE_DATA_DIR='/home/u/.omm it'\''s/mise/data'`) {
+	want := `export MISE_DATA_DIR='` + strings.ReplaceAll(config.MiseData(), "'", `'\''`) + `'`
+	if !strings.Contains(sh, want) {
 		t.Errorf("bash quoting:\n%s", sh)
 	}
 	if !strings.Contains(sh, `eval "$('/opt/mise bin/mise' activate bash)"`) {

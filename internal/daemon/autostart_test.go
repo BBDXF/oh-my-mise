@@ -1,13 +1,14 @@
 package daemon
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestPlanAutostart(t *testing.T) {
 	a, _ := PlanAutostart("linux", "/opt/omm bin/omm", "/home/u", "/data/omm", true)
-	if a.Kind != "systemd" || !strings.HasSuffix(a.Path, ".config/systemd/user/omm.service") ||
+	if a.Kind != "systemd" || !strings.HasSuffix(filepath.ToSlash(a.Path), ".config/systemd/user/omm.service") ||
 		!strings.Contains(a.Content, `ExecStart="/opt/omm bin/omm" serve`) || !strings.Contains(a.Content, `OMM_HOME=/data/omm`) {
 		t.Fatalf("%+v", a)
 	}
