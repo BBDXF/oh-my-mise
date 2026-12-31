@@ -42,6 +42,93 @@ type Brew struct {
 	API   string
 	Path  string // cache file
 	cache []Formula
+
+	// Casks (macOS GUI apps) share the same cache item; CaskAPI is derived from API.
+	Casks     bool
+	CaskPath  string
+	casksData []Formula
+}
+
+// caskJSON is the subset of Homebrew's cask.json we use.
+type caskJSON struct {
+	Token      string   `json:"token"`
+	Names      []string `json:"name"`
+	Desc       string   `json:"desc"`
+	Homepage   string   `json:"homepage"`
+	Version    string   `json:"version"`
+	URL        string   `json:"url"`
+	Deprecated bool     `json:"deprecated"`
+	Disabled   bool     `json:"disabled"`
+}
+
+// CaskAPI is the cask index next to the formula index (same host/mirror layout).
+func (b *Brew) CaskAPI() string { return strings.TrimSuffix(b.API, "formula.json") + "cask.json" }
+
+func (b *Brew) updateCasks(ctx context.Context) error {
+	var n int
+	err := fetchTo(ctx, b.CaskAPI(), b.CaskPath, func(d []byte) error {
+		var cs []caskJSON
+		if err := json.Unmarshal(d, &cs); err != nil || len(cs) < 500 {
+			return fmt.Errorf("cask index invalid or truncated (%d casks): %v", len(cs), err)
+		}
+		n = len(cs)
+		return nil
+	})
+	_ = n
+	b.casksData = nil
+	return err
+}
+
+func (b *Brew) loadCasks() []Formula {
+	if !b.Casks {
+		return nil
+	}
+	if b.casksData != nil {
+		return b.casksData
+	}
+	data, err := os.ReadFile(b.CaskPath)
+	if err != nil {
+		return nil
+	}
+	var cs []caskJSON
+	if json.Unmarshal(data, &cs) != nil {
+		return nil
+	}
+	out := make([]Formula, 0, len(cs))
+	for _, c := range cs {
+		if c.Deprecated || c.Disabled {
+			continue
+		}
+		f := Formula{Name: c.Token, Desc: c.Desc, Homepage: c.Homepage}
+		if f.Desc == "" && len(c.Names) > 0 {
+			f.Desc = c.Names[0]
+		}
+		f.Versions.Stable = c.Version
+		f.URLs.Stable.URL = c.URL
+		out = append(out, f)
+	}
+	b.casksData = out
+	return out
+}
+
+func caskPackage(f Formula) Package {
+	return Package{Source: "brew-cask", Name: f.Name, Version: f.Versions.Stable, Desc: f.Desc, Homepage: f.Homepage, Upstream: f.URLs.Stable.URL, Raw: f}
+}
+
+// GetCask returns an exact-token cask.
+func (b *Brew) GetCask(name string) (Package, bool) {
+	for _, f := range b.loadCasks() {
+		if f.Name == name {
+			return caskPackage(f), true
+		}
+	}
+	return Package{}, false
+}
+
+// SearchCasks ranks casks like formulae.
+func (b *Brew) SearchCasks(q string, limit int) []Package {
+	cs := b.loadCasks()
+	return rankPackages(len(cs), func(i int) (string, string, Package) { return cs[i].Name, cs[i].Desc, caskPackage(cs[i]) }, q, limit)
 }
 
 func NewBrew(api string) *Brew {
@@ -51,7 +138,7 @@ func NewBrew(api string) *Brew {
 	if api == "" {
 		api = DefaultBrewAPI
 	}
-	return &Brew{API: api, Path: filepath.Join(cache.Path("brew"), "formula.json")}
+	return &Brew{API: api, Path: filepath.Join(cache.Path("brew"), "formula.json"), CaskPath: filepath.Join(cache.Path("brew"), "cask.json")}
 }
 
 func (b *Brew) Name() string { return "brew" }
@@ -97,6 +184,11 @@ func (b *Brew) Update(ctx context.Context) error {
 	b.cache = nil
 	if err := os.Rename(tmp, b.Path); err != nil {
 		return err
+	}
+	if b.Casks {
+		if err := b.updateCasks(ctx); err != nil {
+			return fmt.Errorf("casks: %w", err)
+		}
 	}
 	return cache.Touch("brew")
 }

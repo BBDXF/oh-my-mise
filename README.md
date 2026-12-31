@@ -41,8 +41,9 @@ and extends it with extra package sources, unified search and GitHub network acc
 8. [x] Scoop phase 2: built-in extractor + official 7-Zip download, PowerShell hook prelude (from gelato), msi/innosetup (Windows paths unverified)
 9. [x] CLI completion: list/uninstall/activate/env/bucket/upgrade/outdated/which/exec, `--json`
 10. [x] Daemon + Web GUI: `omm serve` / `omm daemon`, local proxy and scheduled refresh in one process, autostart templates
-11. [ ] More indexes in unified search (aqua), Scoop `depends`, native OS window
-12. [ ] Security hardening (checksums for mirrored downloads, signature of mirror list, ...) — deliberately last
+11. [x] More indexes in unified search: aqua-registry (on), conda-forge (opt-in, `conda.enabled`), Homebrew casks (macOS)
+12. [ ] winget index, Scoop `depends`, native OS window
+13. [ ] Security hardening (checksums for mirrored downloads, signature of mirror list, ...) — deliberately last
 
 ## Quick start
 

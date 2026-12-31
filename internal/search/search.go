@@ -57,6 +57,31 @@ func Run(ctx context.Context, cfg config.Config, q string, opt Options, logf ref
 			}
 		}
 	}
+	if cfg.Brew.Enabled && cfg.Brew.Casks && brew != nil {
+		for _, p := range brew.SearchCasks(q, opt.Limit) {
+			rows = append(rows, Row{"brew-cask", p.Name, p.Version, p.Desc})
+		}
+	}
+	if cfg.Aqua.Enabled {
+		known := registrySpecs(ctx, cfg) // aqua packages mise already lists under a short name
+		if ps, err := refresh.EnsureAqua(ctx, cfg, logf).Search(ctx, q, opt.Limit*2); err == nil {
+			n := 0
+			for _, p := range ps {
+				if known[p.Name] || n >= opt.Limit {
+					continue
+				}
+				n++
+				rows = append(rows, Row{"aqua", p.Name, "", p.Desc})
+			}
+		}
+	}
+	if cfg.Conda.Enabled {
+		if ps, err := refresh.EnsureConda(ctx, cfg, logf).Search(ctx, q, opt.Limit); err == nil {
+			for _, p := range ps {
+				rows = append(rows, Row{"conda", p.Name, p.Version, p.Desc})
+			}
+		}
+	}
 	if cfg.System.Enabled {
 		for _, m := range system.Detect(cfg.System.Managers) {
 			if pk, err := m.Search(ctx, q, opt.Limit); err == nil {
@@ -146,4 +171,12 @@ func resolveLatest(ctx context.Context, cfg config.Config, rows []Row) {
 		}(&rows[i])
 	}
 	wg.Wait()
+}
+
+func registrySpecs(ctx context.Context, cfg config.Config) map[string]bool {
+	out := map[string]bool{}
+	for _, spec := range mise.Registry(ctx, cfg) {
+		out[spec] = true
+	}
+	return out
 }

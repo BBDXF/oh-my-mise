@@ -78,3 +78,12 @@ brew/scoop index by name, and `--latest` resolves the rest with `mise latest`.
   removed on exit), detached start/stop, CLI client that forwards install/uninstall/update, autostart definitions
   (systemd user unit, launchd agent, schtasks) written only by `omm daemon autostart install`.
 - Standalone is the default and always works: no daemon.json (or `--standalone`) => the CLI does the work itself.
+
+## Additional discovery indexes
+All follow the same pattern: compact index under `cache/<item>`, one TTL, refreshed by `omm setup|update`, stale copy used on failure.
+- `aqua` (default on): aqua-registry.yaml (github_release/http packages) -> `aqua:<id>` candidates. mise already maps ~700
+  of them to short names; rows/candidates that duplicate a mise-registry spec are dropped.
+- `conda` (opt-in, 24 MB): conda-forge `channeldata.json` reduced to name/version/summary/platforms, filtered to this
+  machine's subdir + noarch -> `conda:<name>` (mise's conda backend). `conda.channel_url` accepts a mirror (TUNA/BFSU).
+- `brew casks` (`brew.casks`, default on for macOS): cask.json beside formula.json; GitHub upstreams resolve to `github:`,
+  everything else is shown as unsupported with the `brew install --cask` command (omm never runs it).

@@ -82,6 +82,11 @@ func (r *BrewResolver) Resolve(ctx context.Context, p source.Package) ([]Candida
 		}
 	}
 
+	if len(out) == 0 && p.Source == "brew-cask" {
+		out = append(out, Candidate{Backend: "none", Supported: false,
+			Notes:   []string{"macOS GUI app (dmg/pkg/zip from " + hostOf(up) + "); mise cannot install it"},
+			Command: "brew install --cask " + f.Name})
+	}
 	if len(out) == 0 {
 		note := "upstream is a source tarball (" + hostOf(up) + "); no prebuilt binary mapping"
 		if len(f.Dependencies) > 0 {

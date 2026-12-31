@@ -61,6 +61,8 @@ func Path() string {
 type Config struct {
 	Mise   Mise          `toml:"mise"`
 	Brew   Brew          `toml:"brew"`
+	Aqua   Aqua          `toml:"aqua"`
+	Conda  Conda         `toml:"conda"`
 	Scoop  Scoop         `toml:"scoop"`
 	System System        `toml:"system"`
 	Net    Net           `toml:"net"`
@@ -82,6 +84,21 @@ type Brew struct {
 	// Enabled uses the Homebrew formula index for discovery (default: Linux/macOS; off on Windows where Scoop is the native source).
 	Enabled bool   `toml:"enabled"`
 	API     string `toml:"api"` // formula.json URL (official or a mirror)
+	// Casks also indexes Homebrew casks (macOS GUI apps) for discovery; default on for macOS only.
+	Casks bool `toml:"casks"`
+}
+
+// Aqua: the aqua-registry index (discovery of tools mise's own registry has no short name for; installed with
+// mise's `aqua:` backend).
+type Aqua struct {
+	Enabled     bool   `toml:"enabled"`
+	RegistryURL string `toml:"registry_url"`
+}
+
+// Conda: conda-forge package index (needs mise's `conda:` backend). Off by default: a 24 MB download.
+type Conda struct {
+	Enabled    bool   `toml:"enabled"`
+	ChannelURL string `toml:"channel_url"` // official or a mirror, e.g. https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge
 }
 
 type Scoop struct {
@@ -138,8 +155,10 @@ type Web struct {
 
 func Default() Config {
 	return Config{
-		Mise: Mise{Repo: "jdx/mise"},
-		Brew: Brew{Enabled: runtime.GOOS != "windows", API: "https://formulae.brew.sh/api/formula.json"},
+		Mise:  Mise{Repo: "jdx/mise"},
+		Brew:  Brew{Enabled: runtime.GOOS != "windows", API: "https://formulae.brew.sh/api/formula.json", Casks: runtime.GOOS == "darwin"},
+		Aqua:  Aqua{Enabled: true, RegistryURL: "https://raw.githubusercontent.com/aquaproj/aqua-registry/main/registry.yaml"},
+		Conda: Conda{ChannelURL: "https://conda.anaconda.org/conda-forge"},
 		Scoop: Scoop{
 			Buckets: []string{"main", "extras", "versions", "java", "nerd-fonts"},
 			Enabled: runtime.GOOS == "windows",

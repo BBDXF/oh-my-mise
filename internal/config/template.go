@@ -23,6 +23,17 @@ sevenzip_url = ""   # custom URL (third-party/internal mirror) of this platform'
 [brew]
 # enabled = true   # use the Homebrew index for discovery (default: true on Linux/macOS, false on Windows)
 api = "https://formulae.brew.sh/api/formula.json"   # index used for discovery only
+# casks = true      # also index Homebrew casks (macOS GUI apps); default: true on macOS only
+
+# aqua-registry: ~2.4k tools installable with mise's aqua: backend; makes the ones without a mise short name searchable.
+[aqua]
+enabled = true
+registry_url = "https://raw.githubusercontent.com/aquaproj/aqua-registry/main/registry.yaml"
+
+# conda-forge: needs the conda: backend of mise; 24 MB index, off by default.
+[conda]
+enabled = false
+channel_url = "https://conda.anaconda.org/conda-forge"  # or a mirror, e.g. https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge
 
 [scoop]
 # enabled = false   # install/link the bundled mise-scoop plugin in 'omm setup' (default: true on Windows)

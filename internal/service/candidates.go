@@ -53,6 +53,37 @@ func Candidates(ctx context.Context, cfg config.Config, name string, check bool,
 			}
 		}
 	}
+	if cfg.Brew.Enabled && cfg.Brew.Casks {
+		if p, ok := refresh.EnsureBrew(ctx, cfg, logf).GetCask(name); ok {
+			cands, err := (&resolve.BrewResolver{Registry: reg}).Resolve(ctx, p)
+			if err == nil {
+				for _, cd := range cands {
+					cd.Notes = append([]string{"Homebrew cask"}, cd.Notes...)
+					cd.Confidence = min(cd.Confidence, 45)
+					out = append(out, cd)
+				}
+			}
+		}
+	}
+	if cfg.Aqua.Enabled {
+		regSpecs := map[string]bool{}
+		for _, v := range reg {
+			regSpecs[v] = true
+		}
+		for _, p := range refresh.EnsureAqua(ctx, cfg, logf).Lookup(name) {
+			if regSpecs[p.Name] {
+				continue // already offered through the mise registry
+			}
+			out = append(out, resolve.Candidate{Spec: p.Name, Backend: "aqua", Confidence: 75, Supported: true,
+				Notes: []string{"aqua-registry package (installed by mise's aqua backend)"}})
+		}
+	}
+	if cfg.Conda.Enabled {
+		if p, ok := refresh.EnsureConda(ctx, cfg, logf).Get(name); ok {
+			out = append(out, resolve.Candidate{Spec: p.Name, Backend: "conda", Confidence: 55, Supported: true,
+				Notes: []string{"conda-forge " + p.Version + "; installed with its dependencies into an isolated environment"}})
+		}
+	}
 	if cfg.System.Enabled {
 		for _, m := range system.Detect(cfg.System.Managers) {
 			pk, err := m.Search(ctx, name, 0)

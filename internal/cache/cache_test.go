@@ -32,7 +32,7 @@ func TestStaleTouchClean(t *testing.T) {
 		}
 	}
 	st := Status()
-	if len(st) != 5 {
+	if len(st) != 7 {
 		t.Fatalf("status entries: %d", len(st))
 	}
 	if err := Clean("mirrors"); err != nil {

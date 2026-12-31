@@ -42,7 +42,19 @@ func Scoop(cfg config.Config) *source.Scoop {
 	return source.NewScoop(cfg.Scoop.Buckets, cfg.Scoop.ExtraBuckets, Rewriter(cfg))
 }
 
-func Brew(cfg config.Config) *source.Brew { return source.NewBrew(cfg.Brew.API) }
+func Brew(cfg config.Config) *source.Brew {
+	b := source.NewBrew(cfg.Brew.API)
+	b.Casks = cfg.Brew.Casks
+	return b
+}
+
+func Aqua(cfg config.Config) *source.Aqua {
+	return source.NewAqua(cfg.Aqua.RegistryURL, Rewriter(cfg))
+}
+
+func Conda(cfg config.Config) *source.Conda {
+	return source.NewConda(cfg.Conda.ChannelURL, Rewriter(cfg))
+}
 
 // Enabled lists the cache items that apply to this config, in refresh order
 // (mirrors first, so later downloads can use them).
@@ -62,6 +74,12 @@ func Enabled(cfg config.Config) []string {
 	}
 	if cfg.Scoop.Enabled {
 		n = append(n, "scoop")
+	}
+	if cfg.Aqua.Enabled {
+		n = append(n, "aqua")
+	}
+	if cfg.Conda.Enabled {
+		n = append(n, "conda")
 	}
 	return n
 }
@@ -98,6 +116,10 @@ func Run(ctx context.Context, cfg config.Config, names []string, force bool, log
 			err = Brew(cfg).Update(ctx)
 		case "scoop":
 			err = Scoop(cfg).Update(ctx)
+		case "aqua":
+			err = Aqua(cfg).Update(ctx)
+		case "conda":
+			err = Conda(cfg).Update(ctx)
 		default:
 			err = fmt.Errorf("unknown cache item %q (known: %s)", n, strings.Join(cache.Names(), ", "))
 		}
@@ -140,4 +162,27 @@ func SevenZip(ctx context.Context, cfg config.Config, force bool, logf Logf) (st
 		return sevenzip.Install(ctx, o)
 	}
 	return sevenzip.Ensure(ctx, o)
+}
+
+// EnsureAqua / EnsureConda keep their index fresh like the others (a failed refresh keeps the stale copy).
+func EnsureAqua(ctx context.Context, cfg config.Config, logf Logf) *source.Aqua {
+	a := Aqua(cfg)
+	ensure(ctx, "aqua", cfg, logf, a.Update)
+	return a
+}
+
+func EnsureConda(ctx context.Context, cfg config.Config, logf Logf) *source.Conda {
+	c := Conda(cfg)
+	ensure(ctx, "conda", cfg, logf, c.Update)
+	return c
+}
+
+func ensure(ctx context.Context, name string, cfg config.Config, logf Logf, update func(context.Context) error) {
+	if !cache.Stale(name, cfg.CacheTTL()) {
+		return
+	}
+	logf.p("refreshing %s index ...", name)
+	if err := update(ctx); err != nil {
+		logf.p("%s: %v (using the cached index if any)", name, err)
+	}
 }

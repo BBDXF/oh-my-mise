@@ -17,6 +17,8 @@ import (
 // Known cache items and their location (relative to config.Cache()).
 var items = map[string]string{
 	"brew":    "brew",         // formula.json
+	"aqua":    "aqua",         // index.json (compact aqua-registry)
+	"conda":   "conda",        // index.json (compact conda-forge channeldata)
 	"scoop":   "scoop",        // buckets/, index.json, history/
 	"mirrors": "mirrors.json", // probe ranking
 	"hosts":   "hosts.json",   // GitHub IPs
