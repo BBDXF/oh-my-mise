@@ -43,7 +43,17 @@ local function build_list()
 end
 B.buckets = build_list()
 
-local function root() return file.join_path(RUNTIME.cacheDirPath, "buckets") end
+-- When OMM_SCOOP_DIR is set (by `omm`), buckets and index.json are managed by omm ("omm setup" /
+-- "omm update" / cache TTL): this plugin only reads them. Without it the plugin downloads buckets
+-- itself into its own cache (standalone use).
+local function managed()
+    local d = os.getenv("OMM_SCOOP_DIR")
+    if d and d ~= "" then return d end
+    return nil
+end
+B.managed = managed
+
+local function root() return file.join_path(managed() or RUNTIME.cacheDirPath, "buckets") end
 local function dir_of(b) return file.join_path(root(), b.name) end
 
 -- Buckets are cached on disk and refreshed when older than OMM_SCOOP_BUCKET_TTL hours (default 24).
@@ -61,6 +71,10 @@ end
 
 function B.ensure(b, force)
     local dir = dir_of(b)
+    if managed() then
+        if file.exists(dir) then return dir end
+        return nil -- not downloaded by omm yet; find() skips it
+    end
     local stamp = file.join_path(dir, ".ok")
     if not force and is_fresh(stamp) then return dir end
     local zip = file.join_path(root(), b.name .. ".zip")
@@ -105,24 +119,33 @@ function B.find(tool)
     for _, b in ipairs(B.buckets) do
         if not want_bucket or want_bucket == b.name then
             local dir = B.ensure(b)
-            local p = locate(dir, app)
+            local p = dir and locate(dir, app)
             if p then
                 local rel = p:sub(#dir + 2):gsub("\\", "/")
                 return read_json(p), { bucket = b.name, repo = b.repo, relpath = rel, app = app }
             end
         end
     end
-    return nil, "package '" .. tool .. "' not found in buckets (main, extras, versions)"
+    local hint = managed() and " (buckets are managed by omm: run `omm update scoop`)" or ""
+    return nil, "package '" .. tool .. "' not found in the enabled Scoop buckets" .. hint
 end
 
 -- every app name in all buckets (for list_tools / search)
 function B.list_all()
-    local out = {}
+    local out, seen = {}, {}
+    local m = managed()
+    if m and file.exists(file.join_path(m, "index.json")) then
+        for _, e in ipairs(json.decode(file.read(file.join_path(m, "index.json")))) do
+            if not seen[e.name] then seen[e.name] = true; out[#out + 1] = e.name end
+        end
+        table.sort(out)
+        return out
+    end
     for _, b in ipairs(B.buckets) do
         local dir = B.ensure(b)
-        for _, p in ipairs(file.glob(file.join_path(dir, "bucket", "**", "*.json")) or {}) do
+        for _, p in ipairs(dir and file.glob(file.join_path(dir, "bucket", "**", "*.json")) or {}) do
             local n = p:match("([^/\\]+)%.json$")
-            if n then out[#out + 1] = n end
+            if n and not seen[n] then seen[n] = true; out[#out + 1] = n end
         end
     end
     table.sort(out)

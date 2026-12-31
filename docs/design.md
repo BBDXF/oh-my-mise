@@ -45,3 +45,16 @@ commands a plugin runs (curl, git), nor Git/package managers.
 - Plugin <-> CLI sharing of mirror config (plugin is Lua; read a JSON file under OMM_HOME?).
 - How to bundle/download the portable mise per OS/arch.
 - Web GUI stack (plain HTML+htmx vs SPA).
+
+## Caches (unified)
+One TTL (`[cache] ttl`, default 24h) governs every cache under `$OMM_HOME/cache`: `brew/formula.json`,
+`scoop/{buckets,index.json,history}`, `mirrors.json`, `hosts.json`. Freshness lives in `cache/meta.json`
+(package `internal/cache`); `internal/refresh` refreshes them (`omm setup` builds all enabled caches up front,
+`omm update` forces, `omm cache status|refresh|clean`). search/install refresh only stale caches and fall back to the
+stale copy on failure. The mise-scoop plugin reads omm's scoop dir via `OMM_SCOOP_DIR` (and falls back to
+downloading its own buckets when used standalone).
+
+## Search
+`internal/search` merges Scoop index, mise (registry/aqua/plugins), brew index, and OS package managers into
+uniform rows (source, name, version, description). Versions come from each index; mise rows are enriched from the
+brew/scoop index by name, and `--latest` resolves the rest with `mise latest`.

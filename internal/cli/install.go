@@ -9,6 +9,7 @@ import (
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
 	"github.com/BBDXF/oh-my-mise/internal/mise"
+	"github.com/BBDXF/oh-my-mise/internal/refresh"
 	"github.com/BBDXF/oh-my-mise/internal/resolve"
 	"github.com/BBDXF/oh-my-mise/internal/source"
 	"github.com/BBDXF/oh-my-mise/internal/system"
@@ -112,10 +113,10 @@ func gather(c *cobra.Command, cfg config.Config, name string, check bool) ([]res
 		out = append(out, resolve.Candidate{Spec: name, Backend: "registry", Confidence: 95, Supported: true, Notes: []string{"mise registry (" + spec + ")"}})
 	}
 	if cfg.Scoop.Enabled {
-		if m, err := mise.Command(c.Context(), cfg, "ls-remote", "scoop:"+name); err == nil {
-			if o, err := m.Output(); err == nil && strings.TrimSpace(string(o)) != "" {
-				out = append(out, resolve.Candidate{Spec: "scoop:" + name, Backend: "scoop", Confidence: 90, Supported: true, Notes: []string{"found in Scoop buckets"}})
-			}
+		if p, ok := refresh.EnsureScoop(c.Context(), cfg, logTo(c)).Get(name); ok {
+			e := p.Raw.(source.ScoopEntry)
+			out = append(out, resolve.Candidate{Spec: "scoop:" + name, Backend: "scoop", Confidence: 90, Supported: true,
+				Notes: []string{fmt.Sprintf("Scoop bucket %s, latest %s", e.Bucket, e.Version)}})
 		}
 	}
 	if p, ok := brewGet(c, cfg, name); ok {
@@ -175,5 +176,5 @@ func brewGet(c *cobra.Command, cfg config.Config, name string) (source.Package, 
 	if !cfg.Brew.Enabled {
 		return source.Package{}, false
 	}
-	return freshBrew(c, cfg).Get(name)
+	return refresh.EnsureBrew(c.Context(), cfg, logTo(c)).Get(name)
 }

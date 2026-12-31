@@ -16,8 +16,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"time"
 
+	"github.com/BBDXF/oh-my-mise/internal/cache"
 	"github.com/BBDXF/oh-my-mise/internal/config"
 )
 
@@ -51,7 +51,8 @@ func Env(cfg config.Config) []string {
 		"MISE_CONFIG_DIR="+config.MiseConf(),
 		"MISE_CACHE_DIR="+config.MiseCache(),
 		"OMM_SCOOP_BUCKETS="+strings.Join(cfg.Scoop.Buckets, ","),
-		"OMM_SCOOP_BUCKET_TTL="+scoopTTLHours(cfg),
+		"OMM_CACHE_TTL_HOURS="+ttlHours(cfg),
+		"OMM_SCOOP_DIR="+cache.Path("scoop"), // buckets + index are managed by omm (see `omm cache`)
 		"OMM_SCOOP_HOOKS="+boolEnv(cfg.Scoop.Hooks),
 	)
 	var extra []string
@@ -276,10 +277,10 @@ func writeFile(dest string, r io.Reader) error {
 	return os.Rename(dest+".tmp", dest)
 }
 
-func scoopTTLHours(cfg config.Config) string {
-	d, err := time.ParseDuration(cfg.Scoop.RefreshTTL)
-	if err != nil || d <= 0 {
-		return "24"
+func ttlHours(cfg config.Config) string {
+	d := cfg.CacheTTL()
+	if d <= 0 {
+		return "0"
 	}
 	return strconv.FormatFloat(d.Hours(), 'f', -1, 64)
 }

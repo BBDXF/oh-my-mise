@@ -22,7 +22,7 @@ func applyMirrors(c *cobra.Command, cfg config.Config, force bool) error {
 		fmt.Fprintln(w, "mirrors disabled: removed", netx.MiseConfFile())
 		return nil
 	}
-	res, err := netx.Best(c.Context(), cfg.Net, force)
+	res, err := netx.Best(c.Context(), cfg.Net, cfg.CacheTTL(), force)
 	if err != nil {
 		return err
 	}

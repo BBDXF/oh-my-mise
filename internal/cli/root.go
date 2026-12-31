@@ -18,7 +18,7 @@ func NewRoot() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.AddCommand(
-		setupCmd(), updateCmd(), searchCmd(), infoCmd(), installCmd(),
+		setupCmd(), updateCmd(), cacheCmd(), searchCmd(), infoCmd(), installCmd(),
 		miseCmd(), configCmd(), netCmd(), doctorCmd(), serveCmd(),
 		&cobra.Command{
 			Use: "home", Short: "Print the portable home directory",

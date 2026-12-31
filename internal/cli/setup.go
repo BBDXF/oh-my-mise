@@ -9,6 +9,7 @@ import (
 	"github.com/BBDXF/oh-my-mise/internal/config"
 	"github.com/BBDXF/oh-my-mise/internal/mise"
 	"github.com/BBDXF/oh-my-mise/internal/netx"
+	"github.com/BBDXF/oh-my-mise/internal/refresh"
 	"github.com/BBDXF/oh-my-mise/plugins"
 	"github.com/spf13/cobra"
 )
@@ -59,6 +60,11 @@ func setupCmd() *cobra.Command {
 					return fmt.Errorf("link scoop plugin: %v: %s", err, out)
 				}
 				fmt.Fprintln(w, "plugin: scoop ->", dest)
+			}
+			// build every enabled cache up front: scoop buckets + index, brew index, mirrors, hosts
+			fmt.Fprintln(w, "building caches (omm cache status to inspect):")
+			if err := refresh.Run(c.Context(), cfg, nil, false, logTo(c)); err != nil {
+				fmt.Fprintln(w, "warning:", err, "(retry with `omm update`)")
 			}
 			return nil
 		},

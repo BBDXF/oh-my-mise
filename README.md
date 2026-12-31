@@ -47,7 +47,8 @@ and extends it with extra package sources, unified search and GitHub network acc
 ```
 omm config init            # writes a commented ~/.oh-my-mise/config.toml
 omm setup                  # portable mise (+ scoop plugin on Windows)
-omm update                 # download the brew index
+omm update                 # force-refresh caches (scoop buckets+index, brew index, ...); omm setup does this up front
+omm cache status           # all caches, age, size; one TTL for everything: [cache] ttl
 omm search ripgrep
 omm install ripgrep        # shows candidates, asks, then `mise use -g`
 omm net enable mirrors     # optional: GitHub mirror via mise url_replacements

@@ -7,19 +7,30 @@ local file = require("file")
 local bucket = require("bucket")
 
 local H = {}
-local TTL = 3600
+-- Same refresh interval as every omm cache (OMM_CACHE_TTL_HOURS, set by omm; 0 = never expire).
+local function ttl()
+    local h = tonumber(os.getenv("OMM_CACHE_TTL_HOURS") or "")
+    if h == nil then return 24 * 3600 end
+    if h <= 0 then return math.huge end
+    return h * 3600
+end
+
+local function hist_dir()
+    local m = bucket.managed()
+    return file.join_path(m or RUNTIME.cacheDirPath, "history")
+end
 
 local function esc(s) return (s:gsub("(%W)", "%%%1")) end
 
 local function cache_path(info)
     local key = (info.repo .. "_" .. info.relpath):gsub("[^%w%.%-]", "_")
-    return file.join_path(RUNTIME.cacheDirPath, "history", key .. ".json")
+    return file.join_path(hist_dir(), key .. ".json")
 end
 
 local function fresh(p)
     if not file.exists(p) then return false end
     local st = file.stat(p)
-    return st and st.modified and (os.time() - st.modified) < TTL
+    return st and st.modified and (os.time() - st.modified) < ttl()
 end
 
 -- returns list newest-first: { {version=, sha=}, ... } (empty on API failure)
@@ -44,7 +55,7 @@ function H.versions(info)
             list[#list + 1] = { version = v, sha = c.sha }
         end
     end
-    file.mkdir(file.join_path(RUNTIME.cacheDirPath, "history"))
+    file.mkdir(hist_dir())
     local f = io.open(p, "w")
     if f then f:write(json.encode({ list = list })); f:close() end
     return list

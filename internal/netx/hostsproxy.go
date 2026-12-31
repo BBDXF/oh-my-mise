@@ -14,13 +14,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BBDXF/oh-my-mise/internal/cache"
 	"github.com/BBDXF/oh-my-mise/internal/config"
 )
 
 // Hosts maps domain -> candidate IPs (GitHub520 hosts.json: [[ip, host], ...]).
 type Hosts map[string][]string
 
-func hostsCache() string { return filepath.Join(config.Cache(), "hosts.json") }
+func hostsCache() string { return cache.Path("hosts") }
 
 // FetchHosts downloads the hosts list and caches it.
 func FetchHosts(ctx context.Context, cfg config.Net) (Hosts, error) {
@@ -38,6 +39,7 @@ func FetchHosts(ctx context.Context, cfg config.Net) (Hosts, error) {
 	_ = os.MkdirAll(filepath.Dir(hostsCache()), 0o755)
 	b, _ := json.MarshalIndent(h, "", " ")
 	_ = os.WriteFile(hostsCache(), b, 0o644)
+	_ = cache.Touch("hosts")
 	return h, nil
 }
 

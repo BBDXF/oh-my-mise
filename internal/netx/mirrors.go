@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BBDXF/oh-my-mise/internal/cache"
 	"github.com/BBDXF/oh-my-mise/internal/config"
 )
 
@@ -51,7 +52,7 @@ const (
 	probeRelease = "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-x86_64-unknown-linux-musl.tar.gz"
 )
 
-func cachePath() string { return filepath.Join(config.Cache(), "mirrors.json") }
+func cachePath() string { return cache.Path("mirrors") }
 
 // Candidates returns the manual mirrors followed by the list's prefix-style release-capable nodes.
 func Candidates(ctx context.Context, cfg config.Net) ([]Mirror, error) {
@@ -198,7 +199,10 @@ func SaveResult(r Result) error {
 		return err
 	}
 	b, _ := json.MarshalIndent(r, "", " ")
-	return os.WriteFile(cachePath(), b, 0o644)
+	if err := os.WriteFile(cachePath(), b, 0o644); err != nil {
+		return err
+	}
+	return cache.Touch("mirrors")
 }
 
 func LoadResult() (Result, bool) {
@@ -210,10 +214,10 @@ func LoadResult() (Result, bool) {
 	return r, true
 }
 
-// Best returns cached results if fresh, else re-probes.
-func Best(ctx context.Context, cfg config.Net, force bool) (Result, error) {
-	if !force {
-		if r, ok := LoadResult(); ok && time.Since(r.ProbedAt) < cfg.TTL() {
+// Best returns cached results unless stale (older than ttl) or force, in which case it re-probes.
+func Best(ctx context.Context, cfg config.Net, ttl time.Duration, force bool) (Result, error) {
+	if !force && !cache.Stale("mirrors", ttl) {
+		if r, ok := LoadResult(); ok {
 			return r, nil
 		}
 	}

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BBDXF/oh-my-mise/internal/config"
+	"github.com/BBDXF/oh-my-mise/internal/cache"
 )
 
 // DefaultBrewAPI is the official index; set OMM_BREW_API to a mirror
@@ -51,7 +51,7 @@ func NewBrew(api string) *Brew {
 	if api == "" {
 		api = DefaultBrewAPI
 	}
-	return &Brew{API: api, Path: filepath.Join(config.Cache(), "brew-formula.json")}
+	return &Brew{API: api, Path: filepath.Join(cache.Path("brew"), "formula.json")}
 }
 
 func (b *Brew) Name() string { return "brew" }
@@ -95,27 +95,30 @@ func (b *Brew) Update(ctx context.Context) error {
 		return fmt.Errorf("brew index from %s is invalid or truncated (%d bytes, %d formulae): %v", b.API, len(data), len(probe), err)
 	}
 	b.cache = nil
-	return os.Rename(tmp, b.Path)
+	if err := os.Rename(tmp, b.Path); err != nil {
+		return err
+	}
+	return cache.Touch("brew")
 }
 
-// EnsureFresh downloads the index if missing or older than ttl (ttl<=0: only if missing).
-// A failed refresh keeps the stale cache; the error is returned only when there is no cache at all.
+// EnsureFresh downloads the index if missing or older than ttl (cache.Stale). A failed refresh keeps the
+// stale copy; the error is returned only when there is nothing cached at all.
 func (b *Brew) EnsureFresh(ctx context.Context, ttl time.Duration, logf func(string, ...any)) error {
-	st, err := os.Stat(b.Path)
-	if err == nil && (ttl <= 0 || time.Since(st.ModTime()) < ttl) {
+	if !cache.Stale("brew", ttl) {
 		return nil
 	}
+	_, had := os.Stat(b.Path)
 	if logf != nil {
 		logf("refreshing brew index from %s ...", b.API)
 	}
-	if uerr := b.Update(ctx); uerr != nil {
-		if err == nil {
+	if err := b.Update(ctx); err != nil {
+		if had == nil {
 			if logf != nil {
-				logf("refresh failed (%v); using the cached index", uerr)
+				logf("refresh failed (%v); using the cached index", err)
 			}
 			return nil
 		}
-		return uerr
+		return err
 	}
 	return nil
 }
@@ -167,27 +170,34 @@ func (b *Brew) Search(_ context.Context, q string, limit int) ([]Package, error)
 	if err != nil {
 		return nil, err
 	}
+	return rankPackages(len(fs), func(i int) (string, string, Package) {
+		return fs[i].Name, fs[i].Desc, toPackage(fs[i])
+	}, q, limit), nil
+}
+
+func rankPackages(n int, at func(i int) (name, desc string, p Package), q string, limit int) []Package {
 	q = strings.ToLower(q)
 	type hit struct {
 		p     Package
 		score int
 	}
 	var hits []hit
-	for _, f := range fs {
-		n := strings.ToLower(f.Name)
+	for i := 0; i < n; i++ {
+		name, desc, p := at(i)
+		nl := strings.ToLower(name)
 		s := 0
 		switch {
-		case n == q:
+		case nl == q:
 			s = 4
-		case strings.HasPrefix(n, q):
+		case strings.HasPrefix(nl, q):
 			s = 3
-		case strings.Contains(n, q):
+		case strings.Contains(nl, q):
 			s = 2
-		case strings.Contains(strings.ToLower(f.Desc), q):
+		case strings.Contains(strings.ToLower(desc), q):
 			s = 1
 		}
 		if s > 0 {
-			hits = append(hits, hit{toPackage(f), s})
+			hits = append(hits, hit{p, s})
 		}
 	}
 	sort.SliceStable(hits, func(i, j int) bool {
@@ -203,5 +213,5 @@ func (b *Brew) Search(_ context.Context, q string, limit int) ([]Package, error)
 	for i, h := range hits {
 		out[i] = h.p
 	}
-	return out, nil
+	return out
 }

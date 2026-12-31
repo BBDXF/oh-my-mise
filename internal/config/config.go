@@ -39,12 +39,13 @@ func Path() string {
 }
 
 type Config struct {
-	Mise   Mise   `toml:"mise"`
-	Brew   Brew   `toml:"brew"`
-	Scoop  Scoop  `toml:"scoop"`
-	System System `toml:"system"`
-	Net    Net    `toml:"net"`
-	Web    Web    `toml:"web"`
+	Mise   Mise          `toml:"mise"`
+	Brew   Brew          `toml:"brew"`
+	Scoop  Scoop         `toml:"scoop"`
+	System System        `toml:"system"`
+	Net    Net           `toml:"net"`
+	Cache  CacheSettings `toml:"cache"`
+	Web    Web           `toml:"web"`
 }
 
 type Mise struct {
@@ -60,8 +61,6 @@ type Brew struct {
 	// Enabled uses the Homebrew formula index for discovery (default: Linux/macOS; off on Windows where Scoop is the native source).
 	Enabled bool   `toml:"enabled"`
 	API     string `toml:"api"` // formula.json URL (official or a mirror)
-	// TTL: search/info/install refresh the cached index when older than this (e.g. "24h"); "0" = manual `omm update` only.
-	TTL string `toml:"ttl"`
 }
 
 type Scoop struct {
@@ -72,8 +71,6 @@ type Scoop struct {
 	// Hooks runs PowerShell hook scripts of manifests (pre_install/installer/post_install) via the bundled
 	// prelude (Windows). false = such packages are refused.
 	Hooks bool `toml:"hooks"`
-	// RefreshTTL: how long a downloaded bucket is reused before re-downloading (stale copy is used if refresh fails).
-	RefreshTTL string `toml:"refresh_ttl"`
 	// Enabled installs/links the embedded mise-scoop plugin in `omm setup` (default: Windows only).
 	Enabled bool `toml:"enabled"`
 }
@@ -85,7 +82,6 @@ type Net struct {
 	MirrorManual  []string `toml:"mirror_manual"`  // extra mirror prefixes, tried first (e.g. https://gh-proxy.com)
 	MirrorMax     int      `toml:"mirror_max"`     // how many mirrors to keep (failover order)
 	ProbeTimeout  string   `toml:"probe_timeout"`  // per-probe timeout, e.g. "8s"
-	ProbeTTL      string   `toml:"probe_ttl"`      // reuse probe results for this long, e.g. "6h"
 	HostsIP       bool     `toml:"hosts_ip"`       // local CONNECT proxy that dials known GitHub IPs
 	HostsSource   string   `toml:"hosts_source"`   // GitHub520-format hosts.json
 	ProxyListen   string   `toml:"proxy_listen"`   // listen address of the local CONNECT proxy
@@ -101,6 +97,11 @@ type System struct {
 	Managers []string `toml:"managers"` // empty = auto-detect all present
 }
 
+// Cache: one TTL for everything omm caches under $OMM_HOME/cache (see `omm cache status`).
+type CacheSettings struct {
+	TTL string `toml:"ttl"` // e.g. "24h"; "0" = refresh only via `omm update` / `omm cache refresh`
+}
+
 type Web struct {
 	Listen string `toml:"listen"`
 }
@@ -108,18 +109,16 @@ type Web struct {
 func Default() Config {
 	return Config{
 		Mise: Mise{Repo: "jdx/mise"},
-		Brew: Brew{Enabled: runtime.GOOS != "windows", API: "https://formulae.brew.sh/api/formula.json", TTL: "24h"},
+		Brew: Brew{Enabled: runtime.GOOS != "windows", API: "https://formulae.brew.sh/api/formula.json"},
 		Scoop: Scoop{
-			Buckets:    []string{"main", "extras", "versions", "java", "nerd-fonts"},
-			Enabled:    runtime.GOOS == "windows",
-			RefreshTTL: "24h",
-			Hooks:      true,
+			Buckets: []string{"main", "extras", "versions", "java", "nerd-fonts"},
+			Enabled: runtime.GOOS == "windows",
+			Hooks:   true,
 		},
 		Net: Net{
 			MirrorSource: "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/data/github/mirrors.json",
 			MirrorMax:    3,
 			ProbeTimeout: "8s",
-			ProbeTTL:     "6h",
 			HostsSource:  "https://raw.hellogithub.com/hosts.json",
 			ProxyListen:  "127.0.0.1:7789",
 			Rewrite: []string{
@@ -129,6 +128,7 @@ func Default() Config {
 			},
 		},
 		System: System{Enabled: true},
+		Cache:  CacheSettings{TTL: "24h"},
 		Web:    Web{Listen: "127.0.0.1:7788"},
 	}
 }
@@ -166,16 +166,16 @@ func (c Config) Save() error {
 	return os.WriteFile(Path(), b, 0o644)
 }
 
-// BrewTTL returns the brew index refresh interval; 0 means manual only.
-func (b Brew) TTLDuration() time.Duration {
-	if b.TTL == "0" || b.TTL == "" {
+// CacheTTL is the single refresh interval for every cache (brew index, scoop buckets and index,
+// mirror ranking, hosts, scoop version history). 0 means "only refresh when asked".
+func (c Config) CacheTTL() time.Duration {
+	if c.Cache.TTL == "0" {
 		return 0
 	}
-	return parseDur(b.TTL, 24*time.Hour)
+	return parseDur(c.Cache.TTL, 24*time.Hour)
 }
 
 func (n Net) Timeout() time.Duration { return parseDur(n.ProbeTimeout, 8*time.Second) }
-func (n Net) TTL() time.Duration     { return parseDur(n.ProbeTTL, 6*time.Hour) }
 
 func parseDur(s string, def time.Duration) time.Duration {
 	if d, err := time.ParseDuration(s); err == nil && d > 0 {
