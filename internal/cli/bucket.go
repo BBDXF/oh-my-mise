@@ -2,14 +2,12 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"sort"
-	"strings"
 	"text/tabwriter"
 
-	"github.com/BBDXF/oh-my-mise/internal/cache"
 	"github.com/BBDXF/oh-my-mise/internal/config"
 	"github.com/BBDXF/oh-my-mise/internal/refresh"
+	"github.com/BBDXF/oh-my-mise/internal/service"
 	"github.com/BBDXF/oh-my-mise/internal/source"
 	"github.com/spf13/cobra"
 )
@@ -70,9 +68,7 @@ func bucketCmd() *cobra.Command {
 			if err := cfg.Save(); err != nil {
 				return err
 			}
-			_ = os.RemoveAll(cache.Path("scoop") + "/buckets/" + a[0])
-			s := refresh.Scoop(cfg)
-			if err := s.Reindex(); err != nil {
+			if err := service.DropBucketCache(cfg, a[0]); err != nil {
 				fmt.Fprintln(c.ErrOrStderr(), "note:", err)
 			}
 			fmt.Fprintf(c.OutOrStdout(), "bucket %s removed\n", a[0])
@@ -82,44 +78,7 @@ func bucketCmd() *cobra.Command {
 	return cmd
 }
 
-// addBucket enables a known bucket by name, or registers a custom one (name + owner/repo).
 func addBucket(cfg *config.Config, name string, repo []string) error {
-	if len(repo) == 0 {
-		if _, ok := source.KnownBuckets[name]; !ok {
-			return fmt.Errorf("%q is not a known bucket (see `omm bucket known`); give the repo: omm bucket add %s owner/repo", name, name)
-		}
-		for _, b := range cfg.Scoop.Buckets {
-			if b == name {
-				return nil
-			}
-		}
-		cfg.Scoop.Buckets = append(cfg.Scoop.Buckets, name)
-		return nil
-	}
-	if !strings.Contains(repo[0], "/") || strings.Count(repo[0], "/") != 1 {
-		return fmt.Errorf("repo must look like owner/repo, got %q", repo[0])
-	}
-	if cfg.Scoop.ExtraBuckets == nil {
-		cfg.Scoop.ExtraBuckets = map[string]string{}
-	}
-	cfg.Scoop.ExtraBuckets[name] = repo[0]
-	return nil
+	return service.AddBucket(cfg, name, repo)
 }
-
-func removeBucket(cfg *config.Config, name string) bool {
-	found := false
-	var keep []string
-	for _, b := range cfg.Scoop.Buckets {
-		if b == name {
-			found = true
-			continue
-		}
-		keep = append(keep, b)
-	}
-	cfg.Scoop.Buckets = keep
-	if _, ok := cfg.Scoop.ExtraBuckets[name]; ok {
-		delete(cfg.Scoop.ExtraBuckets, name)
-		found = true
-	}
-	return found
-}
+func removeBucket(cfg *config.Config, name string) bool { return service.RemoveBucket(cfg, name) }

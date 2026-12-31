@@ -17,6 +17,7 @@ import (
 
 	"github.com/BBDXF/oh-my-mise/internal/cache"
 	"github.com/BBDXF/oh-my-mise/internal/config"
+	"github.com/BBDXF/oh-my-mise/internal/mise"
 	"github.com/BBDXF/oh-my-mise/internal/netx"
 	"github.com/BBDXF/oh-my-mise/internal/refresh"
 	"github.com/BBDXF/oh-my-mise/internal/search"
@@ -56,6 +57,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/jobs", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, s.Jobs.All()) })
 	mux.HandleFunc("GET /api/jobs/{id}", s.job)
 	mux.HandleFunc("GET /api/jobs/{id}/events", s.jobEvents)
+	s.routesManage(mux)
 	web, _ := fs.Sub(webFS, "web")
 	mux.Handle("/", http.FileServerFS(web))
 	return s.guard(mux)
@@ -124,8 +126,10 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	if res, ok := netx.LoadResult(); ok {
 		mirrors = netx.Usable(res, cfg.Net.MirrorMax)
 	}
+	_, miseErr := mise.Find(cfg)
 	writeJSON(w, 200, map[string]any{
-		"version": s.Version, "home": config.Home(), "config_path": config.Path(), "ttl": cfg.Cache.TTL,
+		"mise_ready": miseErr == nil,
+		"version":    s.Version, "home": config.Home(), "config_path": config.Path(), "ttl": cfg.Cache.TTL,
 		"caches": caches,
 		"net": map[string]any{"mirrors": cfg.Net.Mirrors, "hosts_ip": cfg.Net.HostsIP, "upstream_proxy": cfg.Net.UpstreamProxy,
 			"active_mirrors": mirrors, "attribution": netx.Attribution},

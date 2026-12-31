@@ -4,14 +4,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 
 	"github.com/BBDXF/oh-my-mise/internal/archive"
 	"github.com/BBDXF/oh-my-mise/internal/config"
 	"github.com/BBDXF/oh-my-mise/internal/mise"
 	"github.com/BBDXF/oh-my-mise/internal/netx"
 	"github.com/BBDXF/oh-my-mise/internal/refresh"
-	"github.com/BBDXF/oh-my-mise/plugins"
+	"github.com/BBDXF/oh-my-mise/internal/service"
 	"github.com/spf13/cobra"
 )
 
@@ -24,50 +23,7 @@ func setupCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			w := c.OutOrStdout()
-			if err := os.MkdirAll(config.Home(), 0o755); err != nil {
-				return err
-			}
-			if cfg.Net.Mirrors {
-				if err := applyMirrors(c, cfg, false); err != nil {
-					fmt.Fprintln(w, "warning:", err)
-				}
-			}
-			bin, err := mise.Find(cfg)
-			if err != nil || force {
-				rewrite := func(s string) string { return s }
-				if cfg.Net.Mirrors {
-					if res, ok := netx.LoadResult(); ok {
-						best := netx.Usable(res, cfg.Net.MirrorMax)
-						rewrite = func(s string) string { return netx.Rewrite(cfg.Net, best, s) }
-					}
-				}
-				bin, err = mise.Setup(c.Context(), cfg, rewrite, func(f string, a ...any) { fmt.Fprintf(w, f+"\n", a...) })
-				if err != nil {
-					return err
-				}
-			}
-			fmt.Fprintln(w, "mise:", bin)
-			if cfg.Scoop.Enabled {
-				dest := filepath.Join(config.Home(), "plugins", "mise-scoop")
-				if err := plugins.Install("mise-scoop", dest); err != nil {
-					return err
-				}
-				m, err := mise.Command(c.Context(), cfg, "plugins", "link", "--force", "scoop", dest)
-				if err != nil {
-					return err
-				}
-				if out, err := m.CombinedOutput(); err != nil {
-					return fmt.Errorf("link scoop plugin: %v: %s", err, out)
-				}
-				fmt.Fprintln(w, "plugin: scoop ->", dest)
-			}
-			// build every enabled cache up front: scoop buckets + index, brew index, mirrors, hosts
-			fmt.Fprintln(w, "building caches (omm cache status to inspect):")
-			if err := refresh.Run(c.Context(), cfg, nil, false, logTo(c)); err != nil {
-				fmt.Fprintln(w, "warning:", err, "(retry with `omm update`)")
-			}
-			return nil
+			return service.Setup(c.Context(), cfg, force, c.OutOrStdout())
 		},
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "re-download mise even if present")

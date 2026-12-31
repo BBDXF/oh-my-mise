@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -35,41 +36,7 @@ func winPlan() (dirs []string, vars map[string]string, err error) {
 func pathCmd() *cobra.Command {
 	p := &cobra.Command{Use: "path", Short: "Put omm and your installed tools on PATH (explicit, reversible; omm never does this on its own)"}
 	run := func(install bool) func(*cobra.Command, []string) error {
-		return func(c *cobra.Command, _ []string) error {
-			w := c.OutOrStdout()
-			if runtime.GOOS == "windows" {
-				dirs, vars, err := winPlan()
-				if err != nil {
-					return err
-				}
-				if err := pathenv.ApplyWindows(install, dirs, vars); err != nil {
-					return err
-				}
-				fmt.Fprintln(w, "user environment updated (PATH + MISE_* dirs); open a new terminal to pick it up")
-				return nil
-			}
-			dir, err := exeDir()
-			if err != nil {
-				return err
-			}
-			h, _ := os.UserHomeDir()
-			files := pathenv.RCFiles(h)
-			if len(files) == 0 {
-				return fmt.Errorf("no ~/.bashrc, ~/.zshrc or fish config found; add `eval \"$(omm activate bash)\"` to your shell's startup file yourself")
-			}
-			for _, f := range files {
-				blk := pathenv.Block(f.Shell, dir, config.Home(), os.Getenv("OMM_HOME") != "")
-				ch, err := pathenv.Apply(f.Path, blk, install)
-				if err != nil {
-					return err
-				}
-				fmt.Fprintf(w, "%-4s %s  %s\n", f.Shell, f.Path, map[bool]string{true: "updated", false: "unchanged"}[ch])
-			}
-			if install {
-				fmt.Fprintln(w, "open a new terminal (or `source` the file); undo with `omm path uninstall` (a one-time .omm-bak copy was kept)")
-			}
-			return nil
-		}
+		return func(c *cobra.Command, _ []string) error { return applyPath(c.OutOrStdout(), install) }
 	}
 	p.AddCommand(
 		&cobra.Command{Use: "print", Short: "Show what `install` would change", RunE: func(c *cobra.Command, _ []string) error {
@@ -96,4 +63,43 @@ func pathCmd() *cobra.Command {
 		&cobra.Command{Use: "uninstall", Short: "Remove exactly what `install` added", RunE: run(false)},
 	)
 	return p
+}
+
+// applyPath adds (install) or removes omm from PATH: rc-file block on Unix, user environment on Windows.
+func applyPath(w io.Writer, install bool) error {
+	if runtime.GOOS == "windows" {
+		dirs, vars, err := winPlan()
+		if err != nil {
+			return err
+		}
+		if err := pathenv.ApplyWindows(install, dirs, vars); err != nil {
+			return err
+		}
+		fmt.Fprintln(w, "user environment updated (PATH + MISE_* dirs); open a new terminal to pick it up")
+		return nil
+	}
+	dir, err := exeDir()
+	if err != nil {
+		return err
+	}
+	h, _ := os.UserHomeDir()
+	files := pathenv.RCFiles(h)
+	if len(files) == 0 {
+		if !install {
+			return nil
+		}
+		return fmt.Errorf("no ~/.bashrc, ~/.zshrc or fish config found; add `eval \"$(omm activate bash)\"` to your shell's startup file yourself")
+	}
+	for _, f := range files {
+		blk := pathenv.Block(f.Shell, dir, config.Home(), os.Getenv("OMM_HOME") != "")
+		ch, err := pathenv.Apply(f.Path, blk, install)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "%-4s %s  %s\n", f.Shell, f.Path, map[bool]string{true: "updated", false: "unchanged"}[ch])
+	}
+	if install {
+		fmt.Fprintln(w, "open a new terminal (or `source` the file); undo with `omm path uninstall` (a one-time .omm-bak copy was kept)")
+	}
+	return nil
 }

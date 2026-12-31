@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -55,5 +57,22 @@ func TestAddRemoveBucket(t *testing.T) {
 	}
 	if !removeBucket(&cfg, "mine") || !removeBucket(&cfg, "games") || removeBucket(&cfg, "games") {
 		t.Fatal("remove semantics")
+	}
+}
+
+func TestSafeToPurge(t *testing.T) {
+	d := t.TempDir()
+	if err := safeToPurge("/", "/home/u"); err == nil {
+		t.Fatal("root accepted")
+	}
+	if err := safeToPurge("/home/u", "/home/u"); err == nil {
+		t.Fatal("user home accepted")
+	}
+	if err := safeToPurge(d, "/home/u"); err == nil {
+		t.Fatal("empty dir accepted")
+	}
+	os.MkdirAll(filepath.Join(d, "mise"), 0o755)
+	if err := safeToPurge(d, "/home/u"); err != nil {
+		t.Fatal(err)
 	}
 }

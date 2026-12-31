@@ -130,3 +130,26 @@ func TestSSEEndsImmediatelyForFinishedJob(t *testing.T) {
 		t.Fatal("end event delayed")
 	}
 }
+
+func TestManageEndpointsValidate(t *testing.T) {
+	_, h := newTest(t)
+	hdr := map[string]string{"Authorization": "Bearer tok", "X-OMM": "1"}
+	cases := []struct {
+		method, path, body string
+		want               int
+	}{
+		{"GET", "/api/info?name=--x", "", 400},
+		{"POST", "/api/upgrade", `{"specs":["-g"]}`, 400},
+		{"POST", "/api/buckets", `{"action":"add","name":"a/b"}`, 400},
+		{"POST", "/api/buckets", `{"action":"add","name":"mine","repo":"bad"}`, 400},
+		{"POST", "/api/buckets", `{"action":"rm","name":"nope"}`, 404},
+		{"POST", "/api/buckets", `{"action":"zzz","name":"x"}`, 400},
+		{"POST", "/api/cache/clean", `{"items":["nope"]}`, 400},
+		{"GET", "/api/buckets", "", 200},
+	}
+	for _, c := range cases {
+		if got := do(h, c.method, c.path, "127.0.0.1:7788", hdr, c.body).Code; got != c.want {
+			t.Errorf("%s %s %s: got %d want %d", c.method, c.path, c.body, got, c.want)
+		}
+	}
+}
