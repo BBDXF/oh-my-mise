@@ -67,3 +67,14 @@ brew/scoop index by name, and `--latest` resolves the rest with `mise latest`.
   (github.com/ip7z/7zip release; www.7-zip.org second; or `tools.sevenzip_url`), verifies sha256 (release API digest),
   unpacks it into `cache/tools/7zip` (Windows: official .msi via msiexec; Linux/macOS: the console tarball). Prefetched
   at `omm setup` (`tools.prefetch`), otherwise on first need. Mirrors apply via `net.mirrors`.
+
+## Daemon, Web GUI, standalone
+- `internal/service`: operations shared by CLI and API (candidates, `mise use/unuse` args, tool list, mirror apply).
+- `internal/server`: JSON API + embedded static GUI (`web/`, vanilla ES modules, no build). Mutating calls are jobs
+  that run one at a time; logs stream over SSE. Guard: loopback Host only, token (Bearer or HttpOnly SameSite=Strict
+  cookie set via `/?token=`), `X-OMM` header + same-origin check on writes. Installs only accept specs that the server
+  itself re-derives as supported candidates of the searched name (or explicit `backend:spec`).
+- `internal/daemon`: `Run` (server + proxy manager + scheduler on `cache.ttl`), `daemon.json` (pid/addr/token, 0600,
+  removed on exit), detached start/stop, CLI client that forwards install/uninstall/update, autostart definitions
+  (systemd user unit, launchd agent, schtasks) written only by `omm daemon autostart install`.
+- Standalone is the default and always works: no daemon.json (or `--standalone`) => the CLI does the work itself.

@@ -38,9 +38,11 @@ and extends it with extra package sources, unified search and GitHub network acc
 5. [x] Unified config (`omm config`, `~/.oh-my-mise/config.toml`)
 6. [x] `omm setup` (portable mise + embedded plugins), `omm mise`, `omm install` (candidates -> confirm -> `mise use -g`), `omm doctor`
 7. [x] Optional China-env helpers: `omm net` (MirrorHub list, health probe, mise `url_replacements`, local CONNECT proxy with hosts/IP override)
-8. [ ] Scoop phase 2: 7-Zip bootstrap, PowerShell hook prelude (from gelato), msi/innosetup
-9. [ ] Web GUI, unified search over more indexes (aqua, scoop buckets)
-10. [ ] Security hardening (checksums for mirrored downloads, signature of mirror list, ...) — deliberately last
+8. [x] Scoop phase 2: built-in extractor + official 7-Zip download, PowerShell hook prelude (from gelato), msi/innosetup (Windows paths unverified)
+9. [x] CLI completion: list/uninstall/activate/env/bucket/upgrade/outdated/which/exec, `--json`
+10. [x] Daemon + Web GUI: `omm serve` / `omm daemon`, local proxy and scheduled refresh in one process, autostart templates
+11. [ ] More indexes in unified search (aqua), Scoop `depends`, native OS window
+12. [ ] Security hardening (checksums for mirrored downloads, signature of mirror list, ...) — deliberately last
 
 ## Quick start
 
@@ -52,8 +54,18 @@ omm cache status           # all caches, age, size; one TTL for everything: [cac
 omm search ripgrep
 omm install ripgrep        # shows candidates, asks, then `mise use -g`
 omm net enable mirrors     # optional: GitHub mirror via mise url_replacements
-omm net proxy              # optional: local CONNECT proxy with GitHub IP override
+omm serve                  # Web GUI + API (+ local proxy, scheduled refresh); Ctrl+C leaves nothing behind
+omm daemon start           # same, in the background; `omm daemon status` prints the login URL
+omm daemon autostart print # show what start-at-login would install (`install` to do it)
 ```
+
+## Standalone vs daemon
+
+`omm` is a plain binary: every command works on its own, writes only under `OMM_HOME`, never starts anything in
+the background and never edits shell rc files. The daemon is optional; when one is running, `install`,
+`uninstall` and `update` are handed to it (one job queue, its proxy). Use `--standalone` / `OMM_STANDALONE=1` to
+ignore it. Data directory: `$OMM_HOME`, else an `omm-data/` folder next to the binary (portable), else
+`~/.oh-my-mise`. The Web API listens on loopback only and needs the token from `daemon.json`.
 
 ## Layout
 

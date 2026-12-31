@@ -70,6 +70,7 @@ func daemonCmd() *cobra.Command {
 			fmt.Fprintf(c.OutOrStdout(), "running (pid %d, since %s)\nopen: %s\nlog:  %s\n", i.PID, i.Started.Format("2006-01-02 15:04:05"), i.LoginURL(), daemon.LogPath())
 			return nil
 		}},
+		autostartCmd(),
 		&cobra.Command{Use: "logs", Short: "Print the daemon log", RunE: func(c *cobra.Command, _ []string) error {
 			b, err := os.ReadFile(daemon.LogPath())
 			if err != nil {
@@ -83,3 +84,35 @@ func daemonCmd() *cobra.Command {
 }
 
 func sleep100() <-chan time.Time { return time.After(100 * time.Millisecond) }
+
+func autostartCmd() *cobra.Command {
+	a := &cobra.Command{Use: "autostart", Short: "Run the daemon at login (per user; nothing is changed unless you run `install`)"}
+	plan := func() daemon.Autostart {
+		p, err := daemon.CurrentAutostart()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return p
+	}
+	a.AddCommand(
+		&cobra.Command{Use: "print", Short: "Show what `install` would write/run", Run: func(c *cobra.Command, _ []string) {
+			p := plan()
+			if p.Path != "" {
+				fmt.Fprintf(c.OutOrStdout(), "# %s\n", p.Path)
+			}
+			fmt.Fprintln(c.OutOrStdout(), p.Content)
+		}},
+		&cobra.Command{Use: "install", Short: "Register omm to start at login (systemd user unit / launchd agent / scheduled task)", RunE: func(c *cobra.Command, _ []string) error {
+			if err := plan().Install(); err != nil {
+				return err
+			}
+			fmt.Fprintln(c.OutOrStdout(), "autostart installed; remove it with `omm daemon autostart uninstall`")
+			return nil
+		}},
+		&cobra.Command{Use: "uninstall", Short: "Remove the autostart registration", RunE: func(c *cobra.Command, _ []string) error {
+			return plan().Uninstall()
+		}},
+	)
+	return a
+}
