@@ -54,6 +54,7 @@ omm cache status           # all caches, age, size; one TTL for everything: [cac
 omm search ripgrep
 omm install ripgrep        # shows candidates, asks, then `mise use -g`
 omm net enable mirrors     # optional: GitHub mirror via mise url_replacements
+omm path print|install    # opt-in: put omm + installed tools on PATH (shell rc block / Windows user env); `uninstall` reverts
 omm serve                  # Web GUI + API (+ local proxy, scheduled refresh); Ctrl+C leaves nothing behind
 omm daemon start           # same, in the background; `omm daemon status` prints the login URL
 omm daemon autostart print # show what start-at-login would install (`install` to do it)
