@@ -31,7 +31,7 @@ and extends it with extra package sources, unified search and GitHub network acc
 
 ## Roadmap
 
-1. [x] Repo skeleton
+1. [x] Repo skeleton + CLI framework (`omm`, stubs) + `docs/design.md` (draft)
 2. [ ] Research: Scoop alternatives — `docs/research/scoop.md`
 3. [ ] Research: GitHub proxy / hosts sources — `docs/research/github-proxy.md`
 4. [ ] `plugins/mise-scoop` (Lua vfox backend plugin)
@@ -41,7 +41,7 @@ and extends it with extra package sources, unified search and GitHub network acc
 ## Layout
 
 ```
-cmd/            Go CLI entrypoints
+cmd/omm         Go CLI entrypoint
 internal/       core libraries
 plugins/        mise plugins (Lua)
 web/            Web GUI
