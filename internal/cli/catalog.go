@@ -1,15 +1,17 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"text/tabwriter"
+	"time"
 
 	"github.com/BBDXF/oh-my-mise/internal/cache"
 	"github.com/BBDXF/oh-my-mise/internal/config"
-	"github.com/BBDXF/oh-my-mise/internal/mise"
 	"github.com/BBDXF/oh-my-mise/internal/refresh"
 	"github.com/BBDXF/oh-my-mise/internal/resolve"
 	"github.com/BBDXF/oh-my-mise/internal/search"
+	"github.com/BBDXF/oh-my-mise/internal/source"
 	"github.com/spf13/cobra"
 )
 
@@ -34,7 +36,7 @@ func updateCmd() *cobra.Command {
 func cacheCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "cache", Short: "Inspect and manage all caches (one TTL: [cache] ttl)"}
 	cmd.AddCommand(
-		&cobra.Command{Use: "status", Short: "Show every cache item, its age and size", RunE: func(c *cobra.Command, _ []string) error {
+		withFlags(&cobra.Command{Use: "status", Short: "Show every cache item, its age and size", RunE: func(c *cobra.Command, _ []string) error {
 			cfg, err := config.Load()
 			if err != nil {
 				return err
@@ -43,6 +45,33 @@ func cacheCmd() *cobra.Command {
 			enabled := map[string]bool{}
 			for _, n := range refresh.Enabled(cfg) {
 				enabled[n] = true
+			}
+			if j, _ := c.Flags().GetBool("json"); j {
+				type row struct {
+					Item    string `json:"item"`
+					Enabled bool   `json:"enabled"`
+					State   string `json:"state"`
+					Updated string `json:"updated,omitempty"`
+					Size    int64  `json:"size"`
+					Path    string `json:"path"`
+				}
+				var rows []row
+				for _, e := range cache.Status() {
+					r := row{Item: e.Name, Enabled: enabled[e.Name], State: "missing", Size: e.Size, Path: e.Path}
+					if e.Present {
+						r.State = "fresh"
+						if e.Name != "tools" && cache.Stale(e.Name, ttl) {
+							r.State = "stale"
+						}
+						if !e.Updated.IsZero() {
+							r.Updated = e.Updated.Format(time.RFC3339)
+						}
+					}
+					rows = append(rows, r)
+				}
+				enc := json.NewEncoder(c.OutOrStdout())
+				enc.SetIndent("", " ")
+				return enc.Encode(rows)
 			}
 			tw := tabwriter.NewWriter(c.OutOrStdout(), 0, 4, 2, ' ', 0)
 			fmt.Fprintf(tw, "ITEM\tENABLED\tSTATE\tUPDATED\tSIZE\tPATH\n")
@@ -62,7 +91,7 @@ func cacheCmd() *cobra.Command {
 			tw.Flush()
 			fmt.Fprintf(c.OutOrStdout(), "ttl: %s (cache.ttl)\n", cfg.Cache.TTL)
 			return nil
-		}},
+		}}, func(c *cobra.Command) { c.Flags().Bool("json", false, "JSON output") }),
 		&cobra.Command{Use: "refresh [item...]", Short: "Refresh stale caches (or force the named ones)", RunE: func(c *cobra.Command, a []string) error {
 			cfg, err := config.Load()
 			if err != nil {
@@ -90,7 +119,8 @@ func humanSize(n int64) string {
 
 func searchCmd() *cobra.Command {
 	var limit int
-	var latest bool
+	var latest, asJSON bool
+	var sources []string
 	cmd := &cobra.Command{
 		Use: "search <query>", Short: "Search Scoop, mise (registry/aqua), brew and the OS package manager, with versions", Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, a []string) error {
@@ -99,6 +129,24 @@ func searchCmd() *cobra.Command {
 				return err
 			}
 			rows := search.Run(c.Context(), cfg, a[0], search.Options{Limit: limit, Latest: latest}, logTo(c))
+			if len(sources) > 0 {
+				keep := map[string]bool{}
+				for _, sname := range sources {
+					keep[sname] = true
+				}
+				var f []search.Row
+				for _, r := range rows {
+					if keep[r.Source] {
+						f = append(f, r)
+					}
+				}
+				rows = f
+			}
+			if asJSON {
+				enc := json.NewEncoder(c.OutOrStdout())
+				enc.SetIndent("", " ")
+				return enc.Encode(rows)
+			}
 			tw := tabwriter.NewWriter(c.OutOrStdout(), 0, 4, 2, ' ', 0)
 			for _, r := range rows {
 				v := r.Version
@@ -111,6 +159,8 @@ func searchCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "max results per source")
+	cmd.Flags().StringSliceVar(&sources, "source", nil, "only these sources (scoop,mise,brew,pacman,apt,...)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 	cmd.Flags().BoolVar(&latest, "latest", false, "resolve missing versions of mise registry hits with `mise latest` (network, slower)")
 	return cmd
 }
@@ -133,28 +183,48 @@ func printCandidates(c *cobra.Command, cands []resolve.Candidate) {
 }
 
 func infoCmd() *cobra.Command {
-	return &cobra.Command{
-		Use: "info <name>", Short: "Show a brew formula and its mise install candidates", Args: cobra.ExactArgs(1),
+	var check bool
+	cmd := &cobra.Command{
+		Use: "info <name>", Short: "Show a package across Scoop, brew and mise, with install candidates", Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, a []string) error {
 			cfg, err := config.Load()
 			if err != nil {
 				return err
 			}
-			if !cfg.Brew.Enabled {
-				return fmt.Errorf("brew index disabled (set brew.enabled=true); use `omm install %s` to see mise/Scoop candidates", a[0])
+			w := c.OutOrStdout()
+			name := a[0]
+			shown := false
+			if cfg.Scoop.Enabled {
+				if es, err := refresh.EnsureScoop(c.Context(), cfg, logTo(c)).Entries(); err == nil {
+					for _, e := range es {
+						if e.Name == name {
+							shown = true
+							fmt.Fprintf(w, "scoop/%s  %s  %s\n  %s\n  homepage: %s\n", e.Bucket, e.Name, e.Version, e.Desc, e.Homepage)
+							for _, n := range source.FlagNotes(e.Flags) {
+								fmt.Fprintf(w, "  - %s\n", n)
+							}
+						}
+					}
+				}
 			}
-			p, ok := refresh.EnsureBrew(c.Context(), cfg, logTo(c)).Get(a[0])
-			if !ok {
-				return fmt.Errorf("%s: not found in brew index", a[0])
+			if cfg.Brew.Enabled {
+				if p, ok := refresh.EnsureBrew(c.Context(), cfg, logTo(c)).Get(name); ok {
+					shown = true
+					fmt.Fprintf(w, "brew  %s  %s\n  %s\n  homepage: %s\n  upstream: %s\n", p.Name, p.Version, p.Desc, p.Homepage, p.Upstream)
+				}
 			}
-			r := &resolve.BrewResolver{Registry: mise.Registry(c.Context(), cfg)}
-			cands, err := r.Resolve(c.Context(), p)
+			cands, err := gather(c, cfg, name, check)
 			if err != nil {
+				if shown {
+					return nil
+				}
 				return err
 			}
-			fmt.Fprintf(c.OutOrStdout(), "%s %s\n%s\nhomepage: %s\nupstream: %s\n\ncandidates:\n", p.Name, p.Version, p.Desc, p.Homepage, p.Upstream)
+			fmt.Fprintln(w, "\ncandidates:")
 			printCandidates(c, cands)
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&check, "check", false, "also check GitHub releases for matching assets (network)")
+	return cmd
 }

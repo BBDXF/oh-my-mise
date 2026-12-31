@@ -18,7 +18,12 @@ func NewRoot() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.AddCommand(
-		setupCmd(), updateCmd(), cacheCmd(), searchCmd(), infoCmd(), installCmd(),
+		setupCmd(), updateCmd(), cacheCmd(), bucketCmd(),
+		listCmd(), uninstallCmd(), activateCmd(), envCmd(), versionCmd(),
+		passthrough("upgrade [spec...]", "Upgrade installed tools (mise upgrade)", "upgrade"),
+		passthrough("outdated [spec...]", "Show tools with newer versions (mise outdated)", "outdated"),
+		passthrough("which <bin>", "Show which tool provides a binary (mise which)", "which"),
+		passthrough("exec <spec>... -- <cmd>", "Run a command with the given tools on PATH (mise exec)", "exec"), searchCmd(), infoCmd(), installCmd(),
 		miseCmd(), extractCmd(), configCmd(), netCmd(), doctorCmd(), serveCmd(),
 		&cobra.Command{
 			Use: "home", Short: "Print the portable home directory",

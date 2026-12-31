@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -17,13 +18,13 @@ import (
 )
 
 func installCmd() *cobra.Command {
-	var yes, noCheck bool
+	var yes, noCheck, local, dryRun bool
 	var pick int
 	cmd := &cobra.Command{
-		Use:   "install <name|backend:spec>",
-		Short: "Find install candidates (mise registry, Scoop, brew upstream), confirm, then `mise use -g`",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(c *cobra.Command, a []string) error {
+		Use:   "install <name[@version]|backend:spec[@version]>...",
+		Short: "Find install candidates (mise registry, Scoop, brew upstream, OS), confirm, then `mise use`",
+		Args:  cobra.MinimumNArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
 			cfg, err := config.Load()
 			if err != nil {
 				return err
@@ -31,44 +32,81 @@ func installCmd() *cobra.Command {
 			if _, err := mise.Find(cfg); err != nil {
 				return err
 			}
-			cands, err := gather(c, cfg, a[0], !noCheck)
-			if err != nil {
-				return err
-			}
-			w := c.OutOrStdout()
-			fmt.Fprintf(w, "candidates for %q:\n", a[0])
-			printCandidates(c, cands)
-			chosen := -1
-			switch {
-			case pick > 0:
-				chosen = pick - 1
-			case yes:
-				for i, cd := range cands {
-					if cd.Supported {
-						chosen = i
-						break
-					}
+			var failed []string
+			for _, arg := range args {
+				if err := installOne(c, cfg, arg, yes, noCheck, local, dryRun, pick); err != nil {
+					fmt.Fprintf(c.ErrOrStderr(), "%s: %v\n", arg, err)
+					failed = append(failed, arg)
 				}
-			default:
-				chosen = ask(c, cands)
 			}
-			if chosen < 0 || chosen >= len(cands) || !cands[chosen].Supported {
-				return fmt.Errorf("nothing installed (no supported candidate chosen)")
+			if len(failed) > 0 {
+				return fmt.Errorf("not installed: %s", strings.Join(failed, ", "))
 			}
-			spec := cands[chosen].Spec
-			fmt.Fprintf(w, "\n$ mise use -g %s\n", spec)
-			m, err := mise.Command(c.Context(), cfg, "use", "-g", spec)
-			if err != nil {
-				return err
-			}
-			m.Stdin, m.Stdout, m.Stderr = os.Stdin, w, os.Stderr
-			return m.Run()
+			return nil
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "accept the best supported candidate without asking")
 	cmd.Flags().IntVar(&pick, "pick", 0, "choose candidate N non-interactively")
 	cmd.Flags().BoolVar(&noCheck, "no-check", false, "skip GitHub release-asset checks (offline)")
+	cmd.Flags().BoolVar(&local, "local", false, "add to the project's mise.toml instead of the global config")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show the candidates and the command, install nothing")
 	return cmd
+}
+
+// SplitVersion splits "name@1.2" -> ("name", "1.2"). A leading "@" (npm scope) is not a version separator.
+func SplitVersion(arg string) (name, version string) {
+	i := strings.LastIndex(arg, "@")
+	if i <= 0 {
+		return arg, ""
+	}
+	return arg[:i], arg[i+1:]
+}
+
+func installOne(c *cobra.Command, cfg config.Config, arg string, yes, noCheck, local, dryRun bool, pick int) error {
+	name, version := SplitVersion(arg)
+	cands, err := gather(c, cfg, name, !noCheck)
+	if err != nil {
+		return err
+	}
+	w := c.OutOrStdout()
+	fmt.Fprintf(w, "candidates for %q:\n", arg)
+	printCandidates(c, cands)
+	chosen := -1
+	switch {
+	case pick > 0:
+		chosen = pick - 1
+	case yes:
+		for i, cd := range cands {
+			if cd.Supported {
+				chosen = i
+				break
+			}
+		}
+	default:
+		chosen = ask(c, cands)
+	}
+	if chosen < 0 || chosen >= len(cands) || !cands[chosen].Supported {
+		return fmt.Errorf("nothing installed (no supported candidate chosen)")
+	}
+	spec := cands[chosen].Spec
+	if version != "" {
+		spec += "@" + version
+	}
+	margs := []string{"use"}
+	if !local {
+		margs = append(margs, "-g")
+	}
+	margs = append(margs, spec)
+	fmt.Fprintf(w, "\n$ mise %s\n", strings.Join(margs, " "))
+	if dryRun {
+		return nil
+	}
+	m, err := mise.Command(c.Context(), cfg, margs...)
+	if err != nil {
+		return err
+	}
+	m.Stdin, m.Stdout, m.Stderr = os.Stdin, w, os.Stderr
+	return m.Run()
 }
 
 func ask(c *cobra.Command, cands []resolve.Candidate) int {
@@ -114,9 +152,7 @@ func gather(c *cobra.Command, cfg config.Config, name string, check bool) ([]res
 	}
 	if cfg.Scoop.Enabled {
 		if p, ok := refresh.EnsureScoop(c.Context(), cfg, logTo(c)).Get(name); ok {
-			e := p.Raw.(source.ScoopEntry)
-			out = append(out, resolve.Candidate{Spec: "scoop:" + name, Backend: "scoop", Confidence: 90, Supported: true,
-				Notes: []string{fmt.Sprintf("Scoop bucket %s, latest %s", e.Bucket, e.Version)}})
+			out = append(out, scoopCandidate(cfg, p))
 		}
 	}
 	if p, ok := brewGet(c, cfg, name); ok {
@@ -156,13 +192,31 @@ func gather(c *cobra.Command, cfg config.Config, name string, check bool) ([]res
 	if len(out) == 0 {
 		return nil, fmt.Errorf("%q not found in mise registry, Scoop or brew index (try `omm update`, or pass an explicit spec like github:owner/repo)", name)
 	}
-	// stable sort by confidence, supported first
 	for i := 1; i < len(out); i++ {
 		for j := i; j > 0 && better(out[j], out[j-1]); j-- {
 			out[j], out[j-1] = out[j-1], out[j]
 		}
 	}
 	return out, nil
+}
+
+// scoopCandidate describes a Scoop package, including what installing it involves.
+func scoopCandidate(cfg config.Config, p source.Package) resolve.Candidate {
+	e := p.Raw.(source.ScoopEntry)
+	cd := resolve.Candidate{Spec: "scoop:" + p.Name, Backend: "scoop", Confidence: 90, Supported: true,
+		Notes: []string{fmt.Sprintf("Scoop bucket %s, latest %s", e.Bucket, e.Version)}}
+	cd.Notes = append(cd.Notes, source.FlagNotes(e.Flags)...)
+	for _, f := range e.Flags {
+		if f == "hooks" && !cfg.Scoop.Hooks {
+			cd.Supported = false
+			cd.Notes = append(cd.Notes, "refused: scoop.hooks=false (set it to true to allow hook scripts)")
+		}
+		if (f == "hooks" || f == "msi" || f == "inno") && runtime.GOOS != "windows" {
+			cd.Confidence = 40
+			cd.Notes = append(cd.Notes, "this package targets Windows; it will not run on "+runtime.GOOS)
+		}
+	}
+	return cd
 }
 
 func better(a, b resolve.Candidate) bool {

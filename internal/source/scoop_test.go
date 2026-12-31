@@ -80,3 +80,24 @@ func TestScoopUpdateIndexSearch(t *testing.T) {
 		t.Fatalf("index lost after failed refresh: %d", len(es3))
 	}
 }
+
+func TestManifestFlags(t *testing.T) {
+	cases := []struct {
+		json string
+		want string
+	}{
+		{`{"url":"https://x/a.zip"}`, ""},
+		{`{"url":"https://x/a.7z"}`, "7z"},
+		{`{"pre_install":"x","url":"https://x/a.zip"}`, "hooks"},
+		{`{"architecture":{"64bit":{"url":"https://x/setup.exe#/dl.7z","post_install":["a"]}}}`, "hooks,7z,nsis-or-sfx"},
+		{`{"url":"https://x/a.msi"}`, "msi"},
+		{`{"innosetup":true,"url":"https://x/a.exe"}`, "inno"},
+		{`{"installer":{"file":"a.exe","args":["/S"]},"url":"https://x/a.exe"}`, ""},
+		{`{"installer":{"script":"x"}}`, "hooks"},
+	}
+	for _, c := range cases {
+		if got := strings.Join(ManifestFlags([]byte(c.json)), ","); got != c.want {
+			t.Errorf("%s: got %q want %q", c.json, got, c.want)
+		}
+	}
+}

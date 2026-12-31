@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -43,32 +44,43 @@ func Find(cfg config.Config) (string, error) {
 	return "", fmt.Errorf("mise not found: run `omm setup` to install a portable mise")
 }
 
-// Env returns the environment that isolates mise inside the portable home, plus config-provided
-// variables, plus the scoop plugin options derived from the unified config.
-func Env(cfg config.Config) []string {
-	env := append(os.Environ(),
-		"MISE_DATA_DIR="+config.MiseData(),
-		"MISE_CONFIG_DIR="+config.MiseConf(),
-		"MISE_CACHE_DIR="+config.MiseCache(),
-		"OMM_SCOOP_BUCKETS="+strings.Join(cfg.Scoop.Buckets, ","),
-		"OMM_CACHE_TTL_HOURS="+ttlHours(cfg),
-		"OMM_EXE="+selfExe(),                 // lets plugins call the built-in extractor: `omm extract`
-		"OMM_SCOOP_DIR="+cache.Path("scoop"), // buckets + index are managed by omm (see `omm cache`)
-		"OMM_SCOOP_HOOKS="+boolEnv(cfg.Scoop.Hooks),
-	)
+// Overrides returns the KEY=VALUE pairs omm adds to mise's environment: isolated dirs, config-derived
+// plugin options and proxy. `omm activate` prints exactly these.
+func Overrides(cfg config.Config) []string {
+	o := []string{
+		"MISE_DATA_DIR=" + config.MiseData(),
+		"MISE_CONFIG_DIR=" + config.MiseConf(),
+		"MISE_CACHE_DIR=" + config.MiseCache(),
+		"OMM_SCOOP_BUCKETS=" + strings.Join(cfg.Scoop.Buckets, ","),
+		"OMM_CACHE_TTL_HOURS=" + ttlHours(cfg),
+		"OMM_SCOOP_HOOKS=" + boolEnv(cfg.Scoop.Hooks),
+		"OMM_EXE=" + selfExe(), // lets plugins call the built-in extractor: `omm extract`
+		"OMM_SCOOP_DIR=" + cache.Path("scoop"),
+	}
 	var extra []string
 	for n, r := range cfg.Scoop.ExtraBuckets {
 		extra = append(extra, n+"="+r)
 	}
-	env = append(env, "OMM_SCOOP_EXTRA_BUCKETS="+strings.Join(extra, ","))
-	for k, v := range cfg.Mise.Env {
-		env = append(env, k+"="+v)
+	sort.Strings(extra)
+	o = append(o, "OMM_SCOOP_EXTRA_BUCKETS="+strings.Join(extra, ","))
+	keys := make([]string, 0, len(cfg.Mise.Env))
+	for k := range cfg.Mise.Env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		o = append(o, k+"="+cfg.Mise.Env[k])
 	}
 	if cfg.Net.HostsIP {
 		px := "http://" + cfg.Net.ProxyListen
-		env = append(env, "HTTPS_PROXY="+px, "https_proxy="+px)
+		o = append(o, "HTTPS_PROXY="+px, "https_proxy="+px)
 	}
-	return env
+	return o
+}
+
+// Env returns the process environment plus Overrides.
+func Env(cfg config.Config) []string {
+	return append(os.Environ(), Overrides(cfg)...)
 }
 
 // Command builds an exec.Cmd for the portable mise.

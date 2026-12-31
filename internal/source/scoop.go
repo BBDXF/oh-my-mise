@@ -41,6 +41,8 @@ type ScoopEntry struct {
 	Version  string `json:"version"`
 	Desc     string `json:"desc,omitempty"`
 	Homepage string `json:"homepage,omitempty"`
+	// Flags describe what installing needs: "hooks" (PowerShell scripts), "inno", "msi", "7z" (needs 7-Zip), "nsis-or-sfx".
+	Flags []string `json:"flags,omitempty"`
 }
 
 // Scoop downloads all configured buckets up front and keeps a name/version index, so search and
@@ -218,6 +220,9 @@ type manifestLite struct {
 	Homepage    string `json:"homepage"`
 }
 
+// Reindex rebuilds index.json from the bucket directories already on disk (no download).
+func (s *Scoop) Reindex() error { return s.buildIndex() }
+
 func (s *Scoop) buildIndex() error {
 	var out []ScoopEntry
 	for _, b := range s.Buckets {
@@ -239,11 +244,12 @@ func (s *Scoop) buildIndex() error {
 			if json.Unmarshal(data, &m) != nil {
 				return nil
 			}
+			flags := ManifestFlags(data)
 			ver, _ := m.Version.(string)
 			rel, _ := filepath.Rel(root, p)
 			out = append(out, ScoopEntry{
 				Name: strings.TrimSuffix(d.Name(), ".json"), Bucket: b.Name, Repo: b.Repo,
-				Rel: filepath.ToSlash(rel), Version: ver, Desc: m.Description, Homepage: m.Homepage,
+				Rel: filepath.ToSlash(rel), Version: ver, Desc: m.Description, Homepage: m.Homepage, Flags: flags,
 			})
 			return nil
 		})
@@ -312,4 +318,95 @@ func (s *Scoop) Search(_ context.Context, q string, limit int) ([]Package, error
 	return rankPackages(len(es), func(i int) (string, string, Package) {
 		return es[i].Name, es[i].Desc, scoopPkg(es[i])
 	}, q, limit), nil
+}
+
+var sevenZipExt = []string{".7z", ".rar", ".tgz", ".tar", ".gz", ".xz", ".zst", ".bz2", ".lzma", ".001", ".iso", ".img"}
+
+// ManifestFlags inspects a manifest for what installing it requires (see ScoopEntry.Flags).
+func ManifestFlags(data []byte) []string {
+	var m map[string]any
+	if json.Unmarshal(data, &m) != nil {
+		return nil
+	}
+	set := map[string]bool{}
+	scan := func(d map[string]any) {
+		for _, k := range []string{"pre_install", "post_install"} {
+			if d[k] != nil {
+				set["hooks"] = true
+			}
+		}
+		if inst, ok := d["installer"].(map[string]any); ok && inst["script"] != nil {
+			set["hooks"] = true
+		}
+		var urls []string
+		switch u := d["url"].(type) {
+		case string:
+			urls = []string{u}
+		case []any:
+			for _, x := range u {
+				if s, ok := x.(string); ok {
+					urls = append(urls, s)
+				}
+			}
+		}
+		for _, u := range urls {
+			base, frag, _ := strings.Cut(u, "#")
+			name := strings.ToLower(base[strings.LastIndex(base, "/")+1:])
+			if i := strings.Index(name, "?"); i >= 0 {
+				name = name[:i]
+			}
+			if frag != "" {
+				name = strings.ToLower(strings.TrimPrefix(frag, "/"))
+			}
+			for _, e := range sevenZipExt {
+				if strings.HasSuffix(name, e) {
+					set["7z"] = true
+				}
+			}
+			if strings.HasSuffix(name, ".msi") {
+				set["msi"] = true
+			}
+			if strings.HasSuffix(strings.ToLower(base), ".exe") && strings.HasSuffix(name, ".7z") {
+				set["nsis-or-sfx"] = true
+			}
+		}
+	}
+	scan(m)
+	if a, ok := m["architecture"].(map[string]any); ok {
+		for _, v := range a {
+			if d, ok := v.(map[string]any); ok {
+				scan(d)
+			}
+		}
+	}
+	if m["innosetup"] == true {
+		set["inno"] = true
+	}
+	var out []string
+	for _, k := range []string{"hooks", "inno", "msi", "7z", "nsis-or-sfx"} {
+		if set[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// FlagNotes turns flags into human-readable install notes.
+func FlagNotes(flags []string) []string {
+	var n []string
+	for _, f := range flags {
+		switch f {
+		case "hooks":
+			n = append(n, "runs PowerShell hook scripts from the bucket (Windows)")
+		case "inno":
+			n = append(n, "InnoSetup installer (needs innounp, auto-provisioned)")
+		case "msi":
+			n = append(n, "msi package (unpacked with msiexec, Windows)")
+		case "7z":
+			n = append(n, "archive handled by the built-in extractor")
+		case "nsis-or-sfx":
+			n = append(n, "exe installer unpacked as an archive (may need the official 7-Zip, auto-downloaded)")
+		}
+	}
+	return n
 }
