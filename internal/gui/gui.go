@@ -74,3 +74,6 @@ func OpenBrowser(url string) error {
 		return exec.Command("xdg-open", url).Start()
 	}
 }
+
+// Window shows url in a native window only (no server); used by `omm-gui --window <url>`.
+func Window(url string) error { return openWindow(url, "oh-my-mise") }

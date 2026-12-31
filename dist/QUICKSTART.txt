@@ -23,4 +23,5 @@ Config: omm-data/config.toml (all keys optional). `omm config show` prints the e
 
 Windows: omm-gui.exe opens the GUI without a console window. It needs the WebView2 runtime
 (built into Windows 10/11; otherwise the browser is used).
-Linux GUI window needs libwebkit2gtk-4.1; without it the default browser is used.
+Linux: the native window is the separate `omm-gui` (needs libwebkit2gtk-4.1 + gtk3); `omm` itself needs nothing,
+and `omm gui` falls back to the default browser if omm-gui is missing or cannot start.
