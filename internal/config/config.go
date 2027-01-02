@@ -66,9 +66,18 @@ type Config struct {
 	Scoop  Scoop         `toml:"scoop"`
 	System System        `toml:"system"`
 	Net    Net           `toml:"net"`
+	Search SearchConfig  `toml:"search"`
 	Cache  CacheSettings `toml:"cache"`
 	Tools  Tools         `toml:"tools"`
 	Web    Web           `toml:"web"`
+}
+
+// SearchConfig controls omm's own cross-source search.
+type SearchConfig struct {
+	// GithubMinResults treats GitHub's repository search as a regular source, gated by a
+	// threshold on how many local results a query returned: it runs only when the query has
+	// fewer than this many results from the other sources. 0 = always include GitHub search.
+	GithubMinResults int `toml:"github_min_results"`
 }
 
 type Mise struct {
@@ -186,6 +195,7 @@ func Default() Config {
 			},
 		},
 		System: System{Enabled: true},
+		Search: SearchConfig{GithubMinResults: 10},
 		Cache:  CacheSettings{TTL: "24h"},
 		Tools:  Tools{Prefetch: true},
 		Web:    Web{Listen: "127.0.0.1:7788"},

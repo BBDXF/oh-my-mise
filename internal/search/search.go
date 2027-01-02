@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
+	"github.com/BBDXF/oh-my-mise/internal/githubrepo"
 	"github.com/BBDXF/oh-my-mise/internal/mise"
 	"github.com/BBDXF/oh-my-mise/internal/refresh"
 	"github.com/BBDXF/oh-my-mise/internal/source"
@@ -26,6 +27,7 @@ type Row struct {
 type Options struct {
 	Limit  int  // per source
 	Latest bool // resolve missing versions of mise rows with `mise latest` (network, slower)
+	GitHub bool // always include GitHub repository search (last resort)
 }
 
 func Run(ctx context.Context, cfg config.Config, q string, opt Options, logf refresh.Logf) []Row {
@@ -95,6 +97,28 @@ func Run(ctx context.Context, cfg config.Config, q string, opt Options, logf ref
 				for _, p := range pk {
 					rows = append(rows, Row{m.Name, p.Name, p.Version, p.Desc})
 				}
+			}
+		}
+	}
+	// GitHub's own repository search as one of the regular sources, gated by the configured
+	// threshold (search.github_min_results): it runs when the query found fewer results in the
+	// other sources than that (0 = always; --source github forces it).
+	if githubrepo.ShouldSearch(len(rows), cfg.Search.GithubMinResults, opt.GitHub) {
+		ghLimit := opt.Limit
+		if ghLimit > 10 {
+			ghLimit = 10
+		}
+		repos, err := githubrepo.Search(ctx, cfg.Net, q, ghLimit)
+		if err != nil {
+			if logf != nil {
+				logf("github search: %v", err)
+			}
+		} else {
+			for _, r := range repos {
+				if r.Archived {
+					continue
+				}
+				rows = append(rows, Row{Source: "github", Name: r.FullName, Version: "", Desc: r.Description})
 			}
 		}
 	}

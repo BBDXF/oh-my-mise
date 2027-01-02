@@ -49,6 +49,11 @@ hooks = true        # run manifests' PowerShell hook scripts (needs Windows); fa
 enabled = true
 managers = []       # empty = auto-detect; or e.g. ["apt"] / ["pacman", "dnf"]
 
+# Cross-source search (omm's own).
+[search]
+github_min_results = 10   # GitHub official repository search as a regular source: run it when a query
+                          # returns fewer than this many results from the other sources; 0 = always run it
+
 # China-environment helpers. ALL OFF by default; they complement (never replace) your own proxy/VPN.
 [net]
 mirrors = false     # write mise url_replacements through a health-checked GitHub mirror

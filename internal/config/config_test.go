@@ -56,6 +56,21 @@ func TestNetVerificationDefaultsOff(t *testing.T) {
 	}
 }
 
+func TestSearchGithubMinResultsDefaultAndSet(t *testing.T) {
+	d := Default()
+	if d.Search.GithubMinResults != 10 {
+		t.Fatalf("default github_min_results = %d, want 10", d.Search.GithubMinResults)
+	}
+	c, err := Set(Default(), "search.github_min_results", "0")
+	if err != nil || c.Search.GithubMinResults != 0 {
+		t.Fatalf("set 0: %v %+v", err, c.Search)
+	}
+	v, err := Get(Default(), "search.github_min_results")
+	if err != nil || v != "10" {
+		t.Fatalf("get: %q %v", v, err)
+	}
+}
+
 func TestHomeOrder(t *testing.T) {
 	t.Setenv("OMM_HOME", "/x/y")
 	if Home() != "/x/y" {

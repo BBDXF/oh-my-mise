@@ -13,6 +13,12 @@ omm list                  # 已安装的工具
 omm gui                   # 本界面（原生窗口）；omm serve 在浏览器里打开
 ```
 
+> GitHub 官方搜索是一条**常规来源**，由阈值 `search.github_min_results` 控制（默认 `10`，`0` = 总是搜索）：
+> 当其它来源的结果少于该值时追加 GitHub 仓库搜索，例如 GUI 应用 `freelens`（其它渠道都没有）
+> → `github  freelensapp/freelens`；`omm install <名>` 候选不足时同样给出 `github:owner/repo` 候选。
+> `omm config set search.github_min_results 0` 可改为总是搜索。请求走与网关一致的回退链，
+> `GITHUB_TOKEN` 不会发送给第三方镜像。
+
 ## 两类命令
 
 **1. omm 自己的命令**（有增强：多源搜索、候选确认、缓存等）

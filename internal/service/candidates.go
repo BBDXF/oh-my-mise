@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/BBDXF/oh-my-mise/internal/config"
+	"github.com/BBDXF/oh-my-mise/internal/githubrepo"
 	"github.com/BBDXF/oh-my-mise/internal/mise"
 	"github.com/BBDXF/oh-my-mise/internal/refresh"
 	"github.com/BBDXF/oh-my-mise/internal/resolve"
@@ -96,8 +97,50 @@ func Candidates(ctx context.Context, cfg config.Config, name string, check bool,
 			}
 		}
 	}
+	// GitHub's repository search as one of the regular sources, gated by the threshold
+	// (search.github_min_results): run it when the other sources produced fewer candidates
+	// than that (0 = always). Candidates install through mise's github backend.
+	localEmpty := len(out) == 0 // release-asset checks are only done when GitHub is the only source
+	if githubrepo.ShouldSearch(len(out), cfg.Search.GithubMinResults, false) {
+		repos, err := githubrepo.Search(ctx, cfg.Net, name+" in:name", 5)
+		if err == nil {
+			for _, r := range repos {
+				if r.Archived {
+					continue
+				}
+				spec := "github:" + r.FullName
+				dup := false
+				for _, e := range out {
+					if e.Spec == spec {
+						dup = true
+						break
+					}
+				}
+				if dup {
+					continue
+				}
+				cd := resolve.Candidate{Spec: spec, Backend: "github", Confidence: 60, Supported: true,
+					Notes: []string{"GitHub repository search"}}
+				if strings.EqualFold(r.Name(), name) {
+					cd.Confidence = 80
+					cd.Notes = append([]string{"repository name matches exactly"}, cd.Notes...)
+				}
+				if check && localEmpty {
+					if has, err := resolve.GitHubReleaseCheck(ctx, ownerOf(r.FullName), r.Name()); err == nil {
+						if has {
+							cd.Confidence, cd.Notes = max(cd.Confidence, 70), []string{"latest release has an asset for this OS/arch"}
+						} else {
+							cd.Confidence, cd.Supported = 10, false
+							cd.Notes = []string{"no prebuilt release asset for this OS/arch (source-only?)"}
+						}
+					}
+				}
+				out = append(out, cd)
+			}
+		}
+	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("%q not found in mise registry, Scoop or brew index (try `omm update`, or pass an explicit spec like github:owner/repo)", name)
+		return nil, fmt.Errorf("%q not found in mise registry, Scoop or brew index (GitHub search also found nothing; try `omm update`, or pass an explicit spec like github:owner/repo)", name)
 	}
 	for i := 1; i < len(out); i++ {
 		for j := i; j > 0 && better(out[j], out[j-1]); j-- {
@@ -134,6 +177,14 @@ func better(a, b resolve.Candidate) bool {
 		return a.Supported
 	}
 	return a.Confidence > b.Confidence
+}
+
+// ownerOf returns the owner (part before the first "/") of "owner/repo".
+func ownerOf(fullName string) string {
+	if i := strings.Index(fullName, "/"); i > 0 {
+		return fullName[:i]
+	}
+	return fullName
 }
 
 func brewGet(ctx context.Context, cfg config.Config, name string, logf refresh.Logf) (source.Package, bool) {

@@ -5,6 +5,8 @@
 **oh-my-mise** is a cross-platform companion for mise: a Go CLI plus a Web GUI that bundles a portable mise
 and extends it with extra package sources, unified search and GitHub network acceleration.
 
+> 中文完整教程（安装、让 shell 直接调用、工具管理、国内网络加速）：[docs/tutorial.md](docs/tutorial.md)
+
 ## Why
 
 - On Windows, [Scoop](https://scoop.sh) has the richest catalog; on Linux, mise is the best fit; Homebrew has ~7,000 Linux formulae.
@@ -58,7 +60,8 @@ Download the archive for your OS/arch from the GitHub release (`omm-<version>-<o
 `SHA256SUMS`), unpack anywhere, run `omm setup`. The archive contains `omm`, `QUICKSTART.txt` and an `omm-data/`
 folder (its presence = portable mode: all data stays next to the binary). Windows also has `omm-gui.exe`
 (no console window). Releases are built by `.github/workflows/release.yml` on a `v*` tag; `scripts/package.sh`
-builds one archive locally.
+builds one archive locally. A step-by-step tutorial (verification, `omm setup`, `omm path install`, tool
+management and China-network helpers) lives in [docs/tutorial.md](docs/tutorial.md).
 
 ## Quick start
 
@@ -68,6 +71,7 @@ omm setup                  # portable mise (+ scoop plugin on Windows)
 omm update                 # force-refresh caches (scoop buckets+index, brew index, ...); omm setup does this up front
 omm cache status           # all caches, age, size; one TTL for everything: [cache] ttl
 omm search ripgrep
+omm search freelens        # fewer than search.github_min_results (default 10; 0=always) local hits -> GitHub repo search appended
 omm install ripgrep        # shows candidates, asks, then `mise use -g`
 omm net enable mirrors     # optional: GitHub mirror via mise url_replacements (seed mirrors bootstrap the list and setup)
 omm versions ripgrep --last 5  # installable versions (old Scoop versions included)

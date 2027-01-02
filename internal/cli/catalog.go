@@ -128,13 +128,24 @@ func searchCmd() *cobra.Command {
 	var latest, asJSON bool
 	var sources []string
 	cmd := &cobra.Command{
-		Use: "search <query>", Short: "Search Scoop, mise (registry/aqua), brew and the OS package manager, with versions", Args: cobra.ExactArgs(1),
+		Use: "search <query>", Short: "Search Scoop, mise (registry/aqua), brew and the OS package manager, with versions",
+		Long: "Search Scoop, mise (registry/aqua), brew and the OS package manager, with versions.\n" +
+			"GitHub's own repository search is a regular source gated by search.github_min_results\n" +
+			"(default 10: run it when the other sources return fewer results; 0 = always; rows show\n" +
+			"Source=github, e.g. freelensapp/freelens). Use --source github to force it.",
+		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, a []string) error {
 			cfg, err := config.Load()
 			if err != nil {
 				return err
 			}
-			rows := search.Run(c.Context(), cfg, a[0], search.Options{Limit: limit, Latest: latest}, logTo(c))
+			forceGithub := false
+			for _, s := range sources {
+				if s == "github" {
+					forceGithub = true
+				}
+			}
+			rows := search.Run(c.Context(), cfg, a[0], search.Options{Limit: limit, Latest: latest, GitHub: forceGithub}, logTo(c))
 			if len(sources) > 0 {
 				keep := map[string]bool{}
 				for _, sname := range sources {
@@ -165,7 +176,7 @@ func searchCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "max results per source")
-	cmd.Flags().StringSliceVar(&sources, "source", nil, "only these sources (scoop,mise,brew,pacman,apt,...)")
+	cmd.Flags().StringSliceVar(&sources, "source", nil, "only these sources (scoop,mise,brew,pacman,apt,github,...)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON output")
 	cmd.Flags().BoolVar(&latest, "latest", false, "resolve missing versions of mise registry hits with `mise latest` (network, slower)")
 	return cmd

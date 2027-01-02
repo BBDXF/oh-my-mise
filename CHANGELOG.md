@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.1
+- GitHub official repository search (`api.github.com/search/repositories`) as a **regular search source**, gated by the new `search.github_min_results` threshold (default `10`: run it when the other sources return fewer results; `0` = always; `--source github` forces it). `omm install` falls back to `github:owner/repo` candidates with exact-name match (confidence 80) and release-asset checks when nothing local matched, with dedup against existing candidates.
+- Requests reuse the unified fallback chain (upstream proxy > hosts IP > mirrors > direct) and never forward `GITHUB_TOKEN` to third-party mirrors; GitHub 403 rate-limits print a `GITHUB_TOKEN` hint. Documentation (`docs/tutorial.md`, Web usage guide, README) updated.
+
 ## v0.4.0 (2027-01-02)
 - Network plan A for `hosts_ip`: mise GitHub downloads go through the local gateway (`http://127.0.0.1:7789/__omm/github/...`) with a fixed chain `upstream proxy > hosts IP > healthy GitHub mirrors`; when hosts fails it automatically falls back to mirrors instead of direct. Effective upstream resolves from `net.upstream_proxy` or inherited `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`; mise proxy env is unified to the gateway with loopback `NO_PROXY`; local proxy supports HTTP/SOCKS5 upstreams and hot-reloads hosts/mirrors.
 - Bootstrap without direct GitHub: built-in seed mirrors plus a source fallback chain (`upstream > hosts > mirrors > direct`) for mirror lists, hosts lists, `omm setup` release metadata and the mise archive. Single-mirror metadata is allowed by default; opt-in `net.verify_metadata` (two-mirror agreement) and `net.verify_checksums` (mise archive SHA256) restore stricter checks. GitHub tokens are never forwarded to mirrors.
