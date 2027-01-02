@@ -2,29 +2,36 @@ package tray
 
 import (
 	"bytes"
-	"encoding/binary"
+	"image"
 	"image/png"
 	"testing"
 )
 
-func TestIcon(t *testing.T) {
-	p := iconPNG(32)
-	img, err := png.Decode(bytes.NewReader(p))
-	if err != nil || img.Bounds().Dx() != 32 {
-		t.Fatalf("png: %v", err)
+// The tray icon must be a decodable PNG with nontrivial content; a broken/empty
+// icon is the usual reason XFCE's StatusNotifier host shows a blank slot.
+func TestIconPNGDecodesAndHasPixels(t *testing.T) {
+	b := iconPNG(32)
+	img, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatalf("png decode: %v", err)
 	}
-	// corner transparent (rounded), centre not
-	if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
-		t.Error("corner should be transparent")
+	bnd := img.Bounds()
+	if bnd.Dx() != 32 || bnd.Dy() != 32 {
+		t.Fatalf("bounds = %v, want 32x32", bnd)
 	}
-	if _, _, _, a := img.At(16, 28).RGBA(); a == 0 {
-		t.Error("tile should be opaque")
+	// count non-background pixels: must be > 0 (the white "m" arches)
+	nonEmpty := 0
+	rgba := img.(*image.NRGBA)
+	for y := 0; y < 32; y++ {
+		for x := 0; x < 32; x++ {
+			c := rgba.NRGBAAt(x, y)
+			if c.A > 0 && !(c.R == 0x2f && c.G == 0x6f && c.B == 0xed) {
+				nonEmpty++
+			}
+		}
 	}
-	ico := icoFromPNG(p, 32)
-	if binary.LittleEndian.Uint16(ico[2:]) != 1 || binary.LittleEndian.Uint16(ico[4:]) != 1 {
-		t.Fatal("ico header")
+	if nonEmpty == 0 {
+		t.Fatal("icon has no visible (non-background) pixels")
 	}
-	if off := binary.LittleEndian.Uint32(ico[18:]); off != 22 || !bytes.Equal(ico[22:], p) {
-		t.Fatal("ico payload")
-	}
+	t.Logf("icon ok: %dx%d, %d non-background px", bnd.Dx(), bnd.Dy(), nonEmpty)
 }

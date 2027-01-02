@@ -13,18 +13,30 @@ omm list                  # 已安装的工具
 omm gui                   # 本界面（原生窗口）；omm serve 在浏览器里打开
 ```
 
-> GitHub 官方搜索是一条**常规来源**，由阈值 `search.github_min_results` 控制（默认 `10`，`0` = 总是搜索）：
-> 当其它来源的结果少于该值时追加 GitHub 仓库搜索，例如 GUI 应用 `freelens`（其它渠道都没有）
-> → `github  freelensapp/freelens`；`omm install <名>` 候选不足时同样给出 `github:owner/repo` 候选。
-> `omm config set search.github_min_results 0` 可改为总是搜索。请求走与网关一致的回退链，
-> `GITHUB_TOKEN` 不会发送给第三方镜像。
->
-> **`github:owner/repo` 到底装哪个？** 由 mise 的 github 后端决定，每次只自动挑选**一个**资产（须匹配当前
-> OS/架构、可执行名匹配）。优先级：① 原生归档（tar.gz / tar.xz / tar.zst / tar.bz2 / zip，下载后解压）；
-> ② 单文件可执行（AppImage / .jar / .phar / .pyz / .exe，直接落地可执行文件）；③ `.deb` / `.rpm` / `.msi` /
-> `.dmg` / `.pkg` / `.apk` 等**系统安装包默认不会自动选中**——release 只发这些格式时会失败。校验和、签名、
-> SBOM 也不会被选中。要锁定具体格式，在项目 `mise.toml` 的
-> `[tool.options."github:owner/repo"]` 下设置 `asset_pattern = "*.tar.gz"`（或 `url` + `format`）。
+## GitHub 官方搜索与 `github:` 安装
+
+`github:owner/repo` 是一条**常规来源**，由阈值 `search.github_min_results` 控制（默认 `10`；`0` = 总是搜索）：
+当其它来源返回的结果少于该值时，`omm search` 会追加 GitHub 官方仓库搜索，例如 GUI 应用
+`freelens` → `github  freelensapp/freelens`；`omm install <名>` 候选不足时同样给出 `github:owner/repo` 候选。
+
+`omm config set search.github_min_results 0` 可改为总是搜索。请求走与网关一致的回退链，`GITHUB_TOKEN` 不会发送给第三方镜像。
+
+### `github:owner/repo` 到底装哪个
+
+由 mise 的 github 后端决定，每次只自动挑选**一个**资产（须匹配当前 OS/架构、可执行名匹配）。按优先级：
+
+- **原生归档**：tar.gz / tar.xz / tar.zst / tar.bz2 / zip —— 首选，下载后解压到安装目录并自动发现可执行文件；
+- **单文件可执行**：AppImage / .jar / .phar / .pyz / .exe —— 无合适归档时退回，直接落地为可执行文件（不解压）；
+- **系统安装包**：`.deb` / `.rpm` / `.msi` / `.dmg` / `.pkg` / `.apk` —— **默认不会自动选中**；release 只发这些格式时安装会失败。校验和、签名、SBOM 文件也永远不会被选中。
+
+要锁定具体格式，在项目 `mise.toml` 里显式指定：
+
+```toml
+[tools]
+"github:owner/repo" = "latest"
+[tool.options."github:owner/repo"]
+asset_pattern = "*.tar.gz"   # glob；也可用 url + format
+```
 
 ## 两类命令
 

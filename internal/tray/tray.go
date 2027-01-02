@@ -28,6 +28,12 @@ type Options struct {
 	OpenOnStart bool
 }
 
+// fallbackIconName is a freedesktop-standard icon name present in essentially every icon theme
+// (hicolor ships it). We also set the IconName property in addition to the custom IconPixmap, because
+// hosts that prefer IconName (XFCE's libsystray, MATE, ...) otherwise draw a blank slot for our
+// code-generated icon while hosts that read IconPixmap still show the custom icon.
+const fallbackIconName = "application-x-executable"
+
 // Run blocks until the user picks "退出" (or the process is interrupted). The web is served by a real
 // `omm` server: an existing daemon is reused, otherwise a short-lived `omm serve` child is started and
 // stopped with this process (an existing daemon is left running).
@@ -72,6 +78,11 @@ func (t *trayApp) onReady() {
 		systray.SetIcon(icoFromPNG(png, 32))
 	} else {
 		systray.SetIcon(png)
+		// Some SNI hosts (XFCE's libsystray, MATE, GNOME without an icon pixmap
+		// renderer) prefer IconName over IconPixmap and draw a blank slot for a
+		// pixmap-only icon. Set a standard theme icon name as a fallback so those
+		// hosts still show something; hosts that honour IconPixmap keep our own icon.
+		systray.SetIconName(fallbackIconName)
 	}
 	systray.SetTitle("omm")
 	systray.SetTooltip("oh-my-mise " + t.o.Version)

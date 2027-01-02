@@ -170,36 +170,42 @@ omm versions ripgrep --last 5        # 可安装的历史版本
 > 注意：很多 aqua 工具的可执行名和包名不同，比如 `ripgrep` 包的命令是 **`rg`**，
 > 装完之后在终端里调用 `rg`。`omm which <命令名>` 可以帮你查来源。
 
-> 兜底搜索：GitHub 官方搜索是一条**常规来源**，由阈值 `search.github_min_results` 控制
-> （默认 `10`：当其他来源返回的结果少于该值时，`omm search` 会追加 GitHub 官方仓库搜索，
-> 行首 source 显示 `github`；`omm install` 在候选不足时也会给出 `github:owner/repo` 候选）。
-> 例如 GUI 应用 `freelens` 在其它渠道都没有结果，会自动出现 `github  freelensapp/freelens`。
-> 调整方式：
-> ```bash
-> omm config set search.github_min_results 0        # 0 = 总是搜索 GitHub
-> omm config set search.github_min_results 999999   # 很大的值 ≈ 关闭 GitHub 搜索
-> ```
-> 这类候选走 mise 的 github 后端（安装 GitHub Release 里的预编译二进制）；纯 GUI/桌面应用
-> 或依赖很多的软件，用系统包管理器或官方安装包通常更合适。
+### GitHub 兜底搜索
 
-> **`github:owner/repo` 到底装哪个？** 由 mise 的 github 后端决定：它每次只从最新 release 里**自动挑选一个**
-> 资产，且必须匹配当前 OS/架构、可执行名匹配。按优先级：
->
-> 1. **原生归档**：tar.gz / tar.xz / tar.zst / tar.bz2 / zip —— 首选，下载后解压到安装目录并自动发现可执行文件；
-> 2. **单文件可执行**：AppImage / .jar / .phar / .pyz / .exe —— 没有合适归档时才选，直接落地为可执行文件（不解压）；
-> 3. **系统安装包**：`.deb` / `.rpm` / `.msi` / `.dmg` / `.pkg` / `.apk` —— **默认不会被自动选中**（mise 认为它们
->    解不开可运行工具）；若 release 只有这些格式，`omm install github:o/r` 会失败。
->    校验和、签名、SBOM 等文件永远不会被选中。
->
-> 实测：`git-lfs`（同一 release 发 tar.gz + deb + rpm）装的是 `git-lfs-linux-amd64-v3.8.1.tar.gz`；
-> `freelens`（Linux 只发 AppImage/deb/rpm）装的是 `Freelens-*.linux-amd64.AppImage`。
-> 若想锁定某个具体格式，在项目的 `mise.toml` 里显式指定：
-> ```toml
-> [tools]
-> "github:owner/repo" = "latest"
-> [tool.options."github:owner/repo"]
-> asset_pattern = "*.tar.gz"   # 锁定资产（glob）；也可用 matching_regex / url + format
-> ```
+GitHub 官方搜索是一条**常规来源**，由阈值 `search.github_min_results` 控制（默认 `10`）：
+当其他来源返回的结果少于该值时，`omm search` 会追加 GitHub 官方仓库搜索，行首 source 显示 `github`；
+`omm install` 在候选不足时也会给出 `github:owner/repo` 候选。例如 GUI 应用 `freelens` 在其它渠道
+都没有结果，会自动出现 `github  freelensapp/freelens`。调整方式：
+
+```bash
+omm config set search.github_min_results 0        # 0 = 总是搜索 GitHub
+omm config set search.github_min_results 999999   # 很大的值 ≈ 关闭 GitHub 搜索
+```
+
+这类候选走 mise 的 github 后端（安装 GitHub Release 里的预编译二进制）；纯 GUI/桌面应用
+或依赖很多的软件，用系统包管理器或官方安装包通常更合适。
+
+### `github:owner/repo` 到底装哪个
+
+由 mise 的 github 后端决定：它每次只从最新 release 里**自动挑选一个**资产，且必须匹配当前 OS/架构、
+可执行名匹配。按优先级：
+
+- **原生归档**：tar.gz / tar.xz / tar.zst / tar.bz2 / zip —— 首选，下载后解压到安装目录并自动发现可执行文件；
+- **单文件可执行**：AppImage / .jar / .phar / .pyz / .exe —— 没有合适归档时才选，直接落地为可执行文件（不解压）；
+- **系统安装包**：`.deb` / `.rpm` / `.msi` / `.dmg` / `.pkg` / `.apk` —— **默认不会被自动选中**（mise 认为它们
+  解不开可运行工具）；若 release 只有这些格式，`omm install github:o/r` 会失败。
+  校验和、签名、SBOM 等文件永远不会被选中。
+
+实测：`git-lfs`（同一 release 发 tar.gz + deb + rpm）装的是 `git-lfs-linux-amd64-v3.8.1.tar.gz`；
+`freelens`（Linux 只发 AppImage/deb/rpm）装的是 `Freelens-*.linux-amd64.AppImage`。
+若想锁定某个具体格式，在项目的 `mise.toml` 里显式指定：
+
+```toml
+[tools]
+"github:owner/repo" = "latest"
+[tool.options."github:owner/repo"]
+asset_pattern = "*.tar.gz"   # 锁定资产（glob）；也可用 matching_regex / url + format
+```
 
 ---
 

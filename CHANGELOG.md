@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.5
+- Tray icon on XFCE (and other hosts that prefer the SNI `IconName` property): also call `systray.SetIconName` with a standard theme icon (`application-x-executable`) as a fallback, so the tray no longer shows a blank slot on hosts that ignore `IconPixmap`; hosts that honour `IconPixmap` still show the generated icon.
+- Web usage guide / tutorial: the GitHub-search and `github:`-install sections are rewritten from `>` blockquotes into standard Markdown (`##`/`###` headers, `-` lists, fenced code blocks) so the embedded renderer formats them cleanly.
+
 ## v0.4.4
 - Web usage guide rendering: the Markdown renderer now supports `>` blockquotes (strips the `>` prefix, recursively renders the inner content so code blocks / lists / inline markup work inside a quote, styled with a left border). The GitHub-search section of the usage guide is written as blockquotes, which previously rendered with a stray `>` on every line and mangled the paragraph breaks.
 - Docs: `docs/tutorial.md` notes that the GUI never serves the page itself — it always connects to a real `omm` server (reuses a running daemon, or starts a short-lived `omm serve` child for the window's lifetime), so its content always matches `omm serve`/`omm daemon` even if `omm-gui` is an older build.
