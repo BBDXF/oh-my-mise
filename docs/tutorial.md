@@ -289,6 +289,10 @@ omm daemon autostart print    # 先看开机自启会装什么
 omm daemon autostart install  # 再决定是否安装（systemd user / launchd / 计划任务）
 ```
 
+GUI 从不自己提供网页：它总是连**一个真正的 `omm` 服务器**——有守护进程就复用，没有就临时起一个
+`omm serve` 子进程（窗口/托盘退出时自动停掉）。所以界面内容永远和 `omm serve`/`omm daemon` 一致，
+即使 `omm-gui` 是旧版本也只显示 `omm` 提供的内容。
+
 守护进程只监听本机回环地址，访问 Web API 需要 `daemon.json` 里的令牌；默认不自动启动，
 纯命令行使用完全可以不启动它。
 

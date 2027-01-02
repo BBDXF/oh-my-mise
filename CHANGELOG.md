@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.4
+- Web usage guide rendering: the Markdown renderer now supports `>` blockquotes (strips the `>` prefix, recursively renders the inner content so code blocks / lists / inline markup work inside a quote, styled with a left border). The GitHub-search section of the usage guide is written as blockquotes, which previously rendered with a stray `>` on every line and mangled the paragraph breaks.
+- Docs: `docs/tutorial.md` notes that the GUI never serves the page itself — it always connects to a real `omm` server (reuses a running daemon, or starts a short-lived `omm serve` child for the window's lifetime), so its content always matches `omm serve`/`omm daemon` even if `omm-gui` is an older build.
+
 ## v0.4.3
 - The Web GUI never serves the page itself anymore: `omm gui` and the `omm-gui` tray/window now connect to a real `omm` server (reusing a running daemon, otherwise starting a short-lived `omm serve` child for the window's lifetime). The GUI therefore always shows exactly the content the `omm` binary provides, regardless of how old the omm-gui build is — no more duplicate embedded web copy being served. `gui.EnsureServer` centralizes reuse-or-spawn plus lifecycle cleanup.
 

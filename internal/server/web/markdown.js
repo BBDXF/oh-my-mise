@@ -7,6 +7,8 @@ import { el, copyButton } from './util.js';
 const FENCE = /^```(\w*)\s*$/;
 const HEAD = /^(#{1,3})\s+(.*)$/;
 const LIST = /^-\s+(.*)$/;
+// A line that opens (or is inside) a blockquote: starts with ">" (or "> "). An empty ">" closes it.
+const QUOTE = /^>\s?/;
 
 function isTableSep(line) {
   const t = line.trim();
@@ -19,7 +21,7 @@ function rowCells(line) {
 }
 
 function blockStart(line, next) {
-  if (FENCE.test(line) || HEAD.test(line) || LIST.test(line)) return true;
+  if (FENCE.test(line) || HEAD.test(line) || LIST.test(line) || QUOTE.test(line)) return true;
   return line.trimStart().startsWith('|') && next != null && isTableSep(next);
 }
 
@@ -93,6 +95,20 @@ export function renderMarkdown(src) {
       inline(head[2], h);
       out.push(h);
       i++;
+      continue;
+    }
+    if (QUOTE.test(line)) {
+      // Blockquote: collect consecutive ">" lines (an empty ">" is a blank line inside the quote),
+      // strip the ">" prefix, then render the inner content recursively so code blocks, lists and
+      // inline markup work exactly as they would outside the quote.
+      const inner = [];
+      while (i < lines.length && QUOTE.test(lines[i])) {
+        inner.push(lines[i].replace(QUOTE, ''));
+        i++;
+      }
+      const bq = el('blockquote', { class: 'guide-quote' });
+      renderMarkdown(inner.join('\n')).forEach(n => bq.append(n));
+      out.push(bq);
       continue;
     }
     if (line.trimStart().startsWith('|') && isTableSep(lines[i + 1] || '')) {

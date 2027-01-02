@@ -704,6 +704,20 @@ code, .mono { font-family: var(--mono); font-size: .95em; }
 .guide-content ul { margin: 12px 0; padding-left: 24px; }
 .guide-content li { margin: 5px 0; }
 .guide-content strong { font-weight: 650; }
+.guide-content blockquote {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 3px solid var(--accent, #6c8cff);
+  border-radius: 0 6px 6px 0;
+  background: var(--panel-2);
+}
+.guide-content blockquote p { margin: 6px 0; }
+.guide-content blockquote p:first-child { margin-top: 0; }
+.guide-content blockquote p:last-child { margin-bottom: 0; }
+.guide-content blockquote ul { margin: 8px 0; padding-left: 22px; }
+.guide-content blockquote code {
+  white-space: nowrap;
+}
 .guide-content :not(pre) > code {
   padding: 1.5px 6px;
   border: 1px solid var(--border);
