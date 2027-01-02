@@ -6,7 +6,6 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/BBDXF/oh-my-mise/internal/cache"
 	"github.com/BBDXF/oh-my-mise/internal/config"
+	"github.com/BBDXF/oh-my-mise/internal/netx"
 	"github.com/BBDXF/oh-my-mise/internal/verify"
 )
 
@@ -70,18 +70,31 @@ func Overrides(cfg config.Config) []string {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
+		if cfg.Net.HostsIP && netx.IsProxyEnvKey(k) {
+			continue
+		}
 		o = append(o, k+"="+cfg.Mise.Env[k])
 	}
-	if cfg.Net.HostsIP {
-		px := "http://" + cfg.Net.ProxyListen
-		o = append(o, "HTTPS_PROXY="+px, "https_proxy="+px)
-	}
+	o = append(o, netx.LocalProxyEnv(cfg.Net)...)
 	return o
 }
 
-// Env returns the process environment plus Overrides.
+// Env returns the process environment plus Overrides. When hosts_ip is enabled the inherited
+// proxy variables are removed first, so mise runs with one unified local proxy configuration
+// instead of duplicate HTTP/HTTPS/ALL_PROXY values with mixed destinations.
 func Env(cfg config.Config) []string {
-	return append(os.Environ(), Overrides(cfg)...)
+	if !cfg.Net.HostsIP {
+		return append(os.Environ(), Overrides(cfg)...)
+	}
+	base := make([]string, 0, len(os.Environ())+8)
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if netx.IsProxyEnvKey(k) {
+			continue
+		}
+		base = append(base, kv)
+	}
+	return append(base, Overrides(cfg)...)
 }
 
 // Command builds an exec.Cmd for the portable mise.
@@ -151,11 +164,10 @@ type release struct {
 	} `json:"assets"`
 }
 
-// Setup downloads the portable mise into $OMM_HOME/bin. rewrite maps URLs through a mirror (may be nil).
-func Setup(ctx context.Context, cfg config.Config, rewrite func(string) string, logf func(string, ...any)) (string, error) {
-	if rewrite == nil {
-		rewrite = func(s string) string { return s }
-	}
+// Setup downloads the portable mise into $OMM_HOME/bin. Metadata and asset downloads use the
+// same fallback chain as the gateway (upstream proxy > hosts IP > mirrors > direct), so a first
+// run without direct GitHub access can still bootstrap mise through seed mirrors.
+func Setup(ctx context.Context, cfg config.Config, logf func(string, ...any)) (string, error) {
 	suffix, err := platformAsset()
 	if err != nil {
 		return "", err
@@ -164,16 +176,24 @@ func Setup(ctx context.Context, cfg config.Config, rewrite func(string) string, 
 	if cfg.Mise.Version != "" {
 		api = "https://api.github.com/repos/" + cfg.Mise.Repo + "/releases/tags/" + cfg.Mise.Version
 	}
+	header := http.Header{}
+	if t := os.Getenv("GITHUB_TOKEN"); t != "" {
+		header.Set("Authorization", "Bearer "+t)
+	}
 	var rel release
-	if err := getJSON(ctx, api, &rel); err != nil {
-		return "", fmt.Errorf("query %s: %w (hint: set GITHUB_TOKEN if rate-limited, or mise.version + net.mirrors)", api, err)
+	if _, err := netx.FetchSourceJSONOpts(ctx, cfg.Net, api,
+		netx.SourceOptions{Header: header, VerifyMirror: cfg.Net.VerifyMetadata}, &rel); err != nil {
+		return "", fmt.Errorf("query %s: %w (hint: set GITHUB_TOKEN if rate-limited, or net.upstream_proxy)", api, err)
 	}
 	var url, want string
 	for _, a := range rel.Assets {
 		if strings.HasSuffix(a.Name, suffix) && strings.HasPrefix(a.Name, "mise-v") {
-			url, want = a.URL, verify.Digest(a.Digest)
-			if want == "" { // older API without digests: the release's SHASUMS256.txt
-				want = sumsFor(ctx, rel, a.Name)
+			url = a.URL
+			if cfg.Net.VerifyChecksums {
+				want = verify.Digest(a.Digest)
+				if want == "" { // older API without digests: the release's SHASUMS256.txt
+					want = sumsFor(ctx, cfg.Net, rel, a.Name)
+				}
 			}
 			break
 		}
@@ -187,11 +207,13 @@ func Setup(ctx context.Context, cfg config.Config, rewrite func(string) string, 
 		return "", err
 	}
 	defer os.Remove(tmp.Name())
-	if err := download(ctx, rewrite(url), tmp); err != nil {
+	tmp.Close()
+	if _, err := netx.DownloadSourceFile(ctx, cfg.Net, url, nil, tmp.Name()); err != nil {
 		return "", err
 	}
-	tmp.Close()
-	if want == "" {
+	if !cfg.Net.VerifyChecksums {
+		logf("warning: net.verify_checksums=false; skipping SHA256 verification of the mise archive")
+	} else if want == "" {
 		logf("warning: no sha256 published for this mise release; the download is NOT verified")
 	} else if err := verify.CheckFile(tmp.Name(), want); err != nil {
 		return "", fmt.Errorf("mise download rejected (mirror tampering or corruption?): %w", err)
@@ -211,49 +233,18 @@ func Setup(ctx context.Context, cfg config.Config, rewrite func(string) string, 
 	return dest, os.Chmod(dest, 0o755)
 }
 
-// sumsFor reads the release's SHASUMS256.txt (fetched directly, not through a mirror) for one asset.
-func sumsFor(ctx context.Context, rel release, asset string) string {
+// sumsFor reads the release's SHASUMS256.txt through the fallback chain for one asset.
+func sumsFor(ctx context.Context, cfg config.Net, rel release, asset string) string {
 	for _, a := range rel.Assets {
 		if a.Name != "SHASUMS256.txt" {
 			continue
 		}
-		var b strings.Builder
-		if download(ctx, a.URL, &b) == nil {
+		if b, _, err := netx.FetchSourceBytes(ctx, cfg, a.URL, nil); err == nil {
 			// mise lists entries like "./mise-v1-linux-x64.tar.gz"
-			return verify.ParseSums(strings.ReplaceAll(b.String(), "./", ""))[asset]
+			return verify.ParseSums(strings.ReplaceAll(string(b), "./", ""))[asset]
 		}
 	}
 	return ""
-}
-
-func getJSON(ctx context.Context, url string, v any) error {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if t := os.Getenv("GITHUB_TOKEN"); t != "" {
-		req.Header.Set("Authorization", "Bearer "+t)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	return json.NewDecoder(resp.Body).Decode(v)
-}
-
-func download(ctx context.Context, url string, w io.Writer) error {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("download %s: HTTP %d", url, resp.StatusCode)
-	}
-	_, err = io.Copy(w, resp.Body)
-	return err
 }
 
 func extractTarGz(src, dest string) error {

@@ -127,6 +127,12 @@ type Net struct {
 	HostsSource   string   `toml:"hosts_source"`   // GitHub520-format hosts.json
 	ProxyListen   string   `toml:"proxy_listen"`   // listen address of the local CONNECT proxy
 	UpstreamProxy string   `toml:"upstream_proxy"` // your existing proxy; passed through untouched
+	// VerifyMetadata requires two distinct mirrors to return identical GitHub release metadata
+	// when setup fetches it through a mirror (off by default: slower, but tamper-resistant).
+	VerifyMetadata bool `toml:"verify_metadata"`
+	// VerifyChecksums verifies the downloaded mise archive against the release SHA256
+	// (off by default; enable for stricter supply-chain checking).
+	VerifyChecksums bool `toml:"verify_checksums"`
 	// Rewritten URL prefixes written into mise url_replacements.
 	Rewrite []string `toml:"rewrite"`
 }

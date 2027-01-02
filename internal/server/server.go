@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -60,6 +61,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/uninstall", s.uninstall)
 	mux.HandleFunc("POST /api/update", s.update)
 	mux.HandleFunc("POST /api/net/{action}", s.netAction)
+	mux.HandleFunc("POST /api/reconcile", s.reconcile)
 	mux.HandleFunc("GET /api/config", s.getConfig)
 	mux.HandleFunc("PUT /api/config", s.putConfig)
 	mux.HandleFunc("POST /api/shutdown", s.shutdown)
@@ -131,18 +133,14 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		}
 		caches = append(caches, x)
 	}
-	var mirrors any
-	if res, ok := netx.LoadResult(); ok {
-		mirrors = netx.Usable(res, cfg.Net.MirrorMax)
-	}
 	_, miseErr := mise.Find(cfg)
+	cwd, _ := os.Getwd()
 	writeJSON(w, 200, map[string]any{
 		"mise_ready": miseErr == nil,
-		"version":    s.Version, "home": config.Home(), "config_path": config.Path(), "ttl": cfg.Cache.TTL,
+		"version":    s.Version, "home": config.Home(), "cwd": cwd, "config_path": config.Path(), "ttl": cfg.Cache.TTL,
 		"caches": caches,
-		"net": map[string]any{"mirrors": cfg.Net.Mirrors, "hosts_ip": cfg.Net.HostsIP, "upstream_proxy": cfg.Net.UpstreamProxy,
-			"active_mirrors": mirrors, "attribution": netx.Attribution},
-		"scoop": map[string]any{"enabled": cfg.Scoop.Enabled, "hooks": cfg.Scoop.Hooks, "buckets": cfg.Scoop.Buckets},
+		"net":    netStatus(cfg),
+		"scoop":  map[string]any{"enabled": cfg.Scoop.Enabled, "hooks": cfg.Scoop.Hooks, "buckets": cfg.Scoop.Buckets},
 	})
 }
 
@@ -216,6 +214,37 @@ type installReq struct {
 	Spec    string `json:"spec"`    // the candidate the user picked
 	Version string `json:"version"` // optional pin
 	Local   bool   `json:"local"`
+	Dir     string `json:"dir"` // project directory for local installs (empty = daemon cwd)
+}
+
+// projectDir validates an optional project directory for local operations and expands a leading ~.
+func projectDir(dir string) (string, error) {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return "", nil
+	}
+	if dir == "~" || strings.HasPrefix(dir, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		if dir == "~" {
+			dir = home
+		} else {
+			dir = filepath.Join(home, dir[2:])
+		}
+	}
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("project directory must be an absolute path: %s", dir)
+	}
+	st, err := os.Stat(dir)
+	if err != nil {
+		return "", fmt.Errorf("project directory: %w", err)
+	}
+	if !st.IsDir() {
+		return "", fmt.Errorf("project directory is not a directory: %s", dir)
+	}
+	return filepath.Clean(dir), nil
 }
 
 // install runs `mise use` only for a spec that is a supported candidate of name, or an explicit backend spec
@@ -257,10 +286,23 @@ func (s *Server) install(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var dir string
+	if req.Local {
+		var err error
+		dir, err = projectDir(req.Dir)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+	}
 	args := service.UseArgs(req.Spec, req.Version, req.Local)
 	job := s.Jobs.Submit("install", "install "+req.Spec, func(ctx context.Context, w *logWriter) error {
-		fmt.Fprintf(w, "$ mise %s\n", strings.Join(args, " "))
-		return service.RunMise(ctx, cfg, w, args...)
+		if dir != "" {
+			fmt.Fprintf(w, "$ cd %s && mise %s\n", dir, strings.Join(args, " "))
+		} else {
+			fmt.Fprintf(w, "$ mise %s\n", strings.Join(args, " "))
+		}
+		return service.RunMiseDir(ctx, cfg, w, dir, args...)
 	})
 	writeJSON(w, 202, s.Jobs.Snapshot(job))
 }
@@ -270,6 +312,7 @@ func (s *Server) uninstall(w http.ResponseWriter, r *http.Request) {
 		Specs      []string `json:"specs"`
 		KeepConfig bool     `json:"keep_config"`
 		Local      bool     `json:"local"`
+		Dir        string   `json:"dir"` // project directory for local removals (empty = daemon cwd)
 	}
 	if err := readJSON(r, &req); err != nil || len(req.Specs) == 0 {
 		fail(w, 400, fmt.Errorf("specs required"))
@@ -285,10 +328,28 @@ func (s *Server) uninstall(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	args := service.UnuseArgs(req.Specs, req.KeepConfig, req.Local)
+	var dir string
+	if req.Local && !req.KeepConfig {
+		var err error
+		dir, err = projectDir(req.Dir)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+	}
+	cmds := service.UninstallCommands(req.Specs, req.KeepConfig, req.Local)
 	job := s.Jobs.Submit("uninstall", "uninstall "+strings.Join(req.Specs, " "), func(ctx context.Context, w *logWriter) error {
-		fmt.Fprintf(w, "$ mise %s\n", strings.Join(args, " "))
-		return service.RunMise(ctx, cfg, w, args...)
+		for _, args := range cmds {
+			if dir != "" {
+				fmt.Fprintf(w, "$ cd %s && mise %s\n", dir, strings.Join(args, " "))
+			} else {
+				fmt.Fprintf(w, "$ mise %s\n", strings.Join(args, " "))
+			}
+			if err := service.RunMiseDir(ctx, cfg, w, dir, args...); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	writeJSON(w, 202, s.Jobs.Snapshot(job))
 }
@@ -313,9 +374,22 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	job := s.Jobs.Submit("update", "refresh caches", func(ctx context.Context, w *logWriter) error {
-		return refresh.Run(ctx, cfg, req.Items, true, func(f string, a ...any) { fmt.Fprintf(w, f+"\n", a...) })
+		err := refresh.Run(ctx, cfg, req.Items, true, func(f string, a ...any) { fmt.Fprintf(w, f+"\n", a...) })
+		if s.OnConfigChange != nil {
+			s.OnConfigChange()
+		}
+		return err
 	})
 	writeJSON(w, 202, s.Jobs.Snapshot(job))
+}
+
+// reconcile asks the daemon to re-read config and re-apply the network plan (used by CLI commands
+// that change config on disk while a daemon is running).
+func (s *Server) reconcile(w http.ResponseWriter, _ *http.Request) {
+	if s.OnConfigChange != nil {
+		s.OnConfigChange()
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 func (s *Server) netAction(w http.ResponseWriter, r *http.Request) {
@@ -354,12 +428,17 @@ func (s *Server) netAction(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	job := s.Jobs.Submit("net", "net "+action, func(ctx context.Context, w *logWriter) error {
+		var err error
 		if action == "probe" {
-			if _, err := netx.Probe(ctx, cfg.Net); err != nil {
+			if _, err = netx.Probe(ctx, cfg.Net); err != nil {
 				return err
 			}
 		}
-		return service.ApplyMirrors(ctx, cfg, action == "probe", w)
+		err = service.ApplyMirrors(ctx, cfg, action == "probe", w)
+		if s.OnConfigChange != nil {
+			s.OnConfigChange()
+		}
+		return err
 	})
 	writeJSON(w, 202, s.Jobs.Snapshot(job))
 }

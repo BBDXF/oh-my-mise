@@ -24,22 +24,35 @@ func UseArgs(spec, version string, local bool) []string {
 	return append(args, spec)
 }
 
-// UnuseArgs removes a tool from config and prunes it (keepConfig: only delete the installation).
-func UnuseArgs(specs []string, keepConfig, local bool) []string {
-	args := []string{"unuse"}
+// UninstallCommands returns the mise commands for uninstalling specs.
+// keepConfig only deletes the installation; otherwise `unuse` edits the config and a separate
+// `prune` removes now-unused installs (`unuse` itself does not reliably prune in current mise).
+func UninstallCommands(specs []string, keepConfig, local bool) [][]string {
 	if keepConfig {
-		args = []string{"uninstall"}
-	} else if !local {
-		args = append(args, "-g")
+		return [][]string{append([]string{"uninstall"}, specs...)}
 	}
-	return append(args, specs...)
+	unuse := []string{"unuse"}
+	if !local {
+		unuse = append(unuse, "-g")
+	}
+	unuse = append(unuse, specs...)
+	prune := append([]string{"prune", "--yes"}, specs...)
+	return [][]string{unuse, prune}
 }
 
 // RunMise runs the portable mise, streaming stdout+stderr to out.
 func RunMise(ctx context.Context, cfg config.Config, out io.Writer, args ...string) error {
+	return RunMiseDir(ctx, cfg, out, "", args...)
+}
+
+// RunMiseDir is RunMise with an optional working directory (empty = the current process directory).
+func RunMiseDir(ctx context.Context, cfg config.Config, out io.Writer, dir string, args ...string) error {
 	m, err := mise.Command(ctx, cfg, args...)
 	if err != nil {
 		return err
+	}
+	if dir != "" {
+		m.Dir = dir
 	}
 	m.Stdout, m.Stderr = out, out
 	return m.Run()
@@ -96,28 +109,46 @@ func sortTools(t []Tool) {
 	}
 }
 
-// ApplyMirrors probes (if needed) and writes/removes mise url_replacements according to cfg.Net.Mirrors.
+// ApplyMirrors probes (if needed) and writes/removes mise url_replacements according to the
+// network plan: hosts_ip routes GitHub through the local gateway (upstream > hosts > mirrors);
+// without hosts_ip, mirrors are applied directly. Mirrors disabled does not remove the gateway
+// route when hosts_ip is still enabled.
 func ApplyMirrors(ctx context.Context, cfg config.Config, force bool, w io.Writer) error {
 	if !cfg.Net.Mirrors {
 		if err := netx.ApplyMise(cfg.Net, nil); err != nil {
 			return err
 		}
-		fmt.Fprintln(w, "mirrors disabled: removed", netx.MiseConfFile())
+		if cfg.Net.HostsIP {
+			fmt.Fprintf(w, "mirrors disabled: GitHub downloads use the local gateway %s (upstream > hosts, no mirror fallback)\n", netx.LocalProxyURL(cfg.Net))
+		} else {
+			fmt.Fprintln(w, "mirrors disabled: removed", netx.MiseConfFile())
+		}
 		return nil
 	}
 	res, err := netx.Best(ctx, cfg.Net, cfg.CacheTTL(), force)
 	if err != nil {
+		if cfg.Net.HostsIP {
+			_ = netx.ApplyMise(cfg.Net, nil) // keep the gateway route even if mirror probing failed
+			return fmt.Errorf("mirror probe failed: %w; GitHub downloads still use the local gateway (upstream > hosts) without mirror fallback", err)
+		}
 		return err
 	}
 	best := netx.Usable(res, cfg.Net.MirrorMax)
 	if len(best) == 0 {
 		_ = netx.ApplyMise(cfg.Net, nil)
+		if cfg.Net.HostsIP {
+			return fmt.Errorf("no healthy mirror found (%d probed); GitHub downloads still use the local gateway with upstream/hosts fallback, but mirror fallback is unavailable. Try `omm net probe` later or set net.mirror_manual", len(res.Mirrors))
+		}
 		return fmt.Errorf("no healthy mirror found (%d probed); direct access is used. Try `omm net probe` later or set net.mirror_manual", len(res.Mirrors))
 	}
 	if err := netx.ApplyMise(cfg.Net, best); err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "mirrors enabled: %s -> %s\n", netx.MiseConfFile(), best[0].URL)
+	if cfg.Net.HostsIP {
+		fmt.Fprintf(w, "github gateway enabled: %s -> %s (upstream > hosts > mirror %s)\n", netx.MiseConfFile(), netx.GatewayBase(cfg.Net), best[0].URL)
+	} else {
+		fmt.Fprintf(w, "mirrors enabled: %s -> %s\n", netx.MiseConfFile(), best[0].URL)
+	}
 	fmt.Fprintln(w, netx.Attribution)
 	return nil
 }

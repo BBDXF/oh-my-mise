@@ -48,6 +48,7 @@ export async function api(path, { method = 'GET', body } = {}) {
  */
 export function openJobStream(id, handlers) {
   const es = new EventSource('/api/jobs/' + encodeURIComponent(id) + '/events');
+  es.onopen = () => { handlers.onOpen?.(); };
   es.onmessage = (e) => {
     let chunk;
     try { chunk = JSON.parse(e.data); } catch { chunk = e.data; }

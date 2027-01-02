@@ -90,9 +90,28 @@ omm exec -- jq --version
 
 ```
 omm net enable mirrors   # 通过健康检查过的 GitHub 镜像下载（写入 mise url_replacements）
-omm net enable hosts     # 本地代理 + GitHub IP 覆盖，需要后台运行（omm daemon start 或 omm gui）
-omm config set net.upstream_proxy http://127.0.0.1:7890   # 链到你自己的代理
+omm net enable hosts     # 本地网关：上游代理 > hosts IP > GitHub 镜像，需要后台运行（omm daemon start 或 omm gui）
+omm config set net.upstream_proxy http://127.0.0.1:7890   # 显式指定本地网关的上游代理
 ```
+
+启用 `hosts_ip` 后，mise 的 GitHub 下载会先经过本地网关（`http://127.0.0.1:7789/__omm/github/...`），按固定优先级尝试：
+
+1. 上游代理：`net.upstream_proxy`，未设置时自动继承守护进程环境里的 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`；
+2. hosts IP 直连（仅域名在 hosts 列表中时）；
+3. GitHub 健康镜像（按探测排名依次尝试）。
+
+如果 hosts IP 失败会自动回退到 GitHub 镜像。mise 的 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 会统一指向本地网关，并自动把 `127.0.0.1`、`localhost`、`::1` 加入 `NO_PROXY`。启用 `hosts_ip` 时，守护进程只按其启动时的代理环境解析上游代理；修改环境变量后请重启守护进程。
+
+拉取镜像列表和 hosts 列表本身也不依赖先访问 GitHub：`mirror_source` 和 GitHub 上的自定义 `hosts_source` 会按“上游代理 → 缓存的 hosts IP → 镜像（手动镜像、已缓存健康镜像、内置种子镜像）→ 直连”回退（未启用 `net.mirrors` 时直连优先，直连失败仍会用种子镜像兜底）。内置种子镜像只有在通过原始文件内容校验和发布包 Range 校验后才会被判定为可用。默认的 `hosts_source` 域名 `raw.hellogithub.com` 是 HellogitHub 的独立服务，不是 GitHub 本身。
+
+`omm setup` 首次安装便携 mise 时使用同一套引导回退链：GitHub API 发布信息查询和 mise 压缩包下载都支持“上游代理 → hosts IP → 镜像 → 直连”。以下两项加强校验默认关闭，可按需开启：
+
+```bash
+omm config set net.verify_metadata true   # 通过镜像获取发布元数据时要求两个不同镜像结果一致
+omm config set net.verify_checksums true  # 安装前校验 mise 压缩包的 SHA256
+```
+
+`GITHUB_TOKEN` 只会发送给直连、上游代理或 hosts IP 路径，不会发送给第三方镜像。
 
 镜像列表来自 MirrorHub（节点由 MirrorHub 提供）。这些功能不会替代你自己的代理或 VPN。
 

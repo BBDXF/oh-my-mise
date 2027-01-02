@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -154,3 +155,165 @@ func TestProxyHostsOverride(t *testing.T) {
 }
 
 func itoa(i int) string { return strconv.Itoa(i) }
+
+func TestUpstreamProxyResolution(t *testing.T) {
+	for _, k := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"} {
+		t.Setenv(k, "")
+	}
+	cfg := config.Default().Net
+	if up, src := UpstreamProxy(cfg); up != "" || src != "" {
+		t.Fatalf("no proxy: %q %q", up, src)
+	}
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:7897")
+	if up, src := UpstreamProxy(cfg); up != "http://127.0.0.1:7897" || src != "env:HTTPS_PROXY" {
+		t.Fatalf("env proxy: %q %q", up, src)
+	}
+	cfg.UpstreamProxy = "http://127.0.0.1:7890"
+	if up, src := UpstreamProxy(cfg); up != "http://127.0.0.1:7890" || src != "config" {
+		t.Fatalf("config proxy: %q %q", up, src)
+	}
+	cfg.UpstreamProxy = "not a url"
+	if up, src := UpstreamProxy(cfg); up != "" || src != "config-invalid" {
+		t.Fatalf("invalid config proxy: %q %q", up, src)
+	}
+}
+
+func TestLocalProxyEnvAndNoProxy(t *testing.T) {
+	t.Setenv("NO_PROXY", "corp.internal,127.0.0.1")
+	t.Setenv("no_proxy", "other.internal")
+	cfg := config.Default().Net
+	cfg.HostsIP = true
+	cfg.ProxyListen = "0.0.0.0:7789"
+	env := LocalProxyEnv(cfg)
+	got := map[string]string{}
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		got[k] = v
+	}
+	for _, k := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"} {
+		if got[k] != "http://127.0.0.1:7789" {
+			t.Fatalf("%s = %q", k, got[k])
+		}
+	}
+	no := got["NO_PROXY"]
+	for _, want := range []string{"corp.internal", "other.internal", "127.0.0.1", "localhost", "::1"} {
+		if !strings.Contains(no, want) {
+			t.Fatalf("NO_PROXY %q missing %q", no, want)
+		}
+	}
+	cfg.HostsIP = false
+	if len(LocalProxyEnv(cfg)) != 0 {
+		t.Fatal("hosts_ip off must not inject proxy env")
+	}
+}
+
+func TestRenderMiseGatewayAndApply(t *testing.T) {
+	t.Setenv("OMM_HOME", t.TempDir())
+	cfg := config.Default().Net
+	cfg.HostsIP = true
+	cfg.Mirrors = true
+	cfg.ProxyListen = "127.0.0.1:7789"
+	best := []Mirror{{ID: "m", URL: "https://mirror.example"}}
+
+	out := RenderMise(cfg, best)
+	want := `"https://github.com/" = "http://127.0.0.1:7789/__omm/github/https://github.com/"`
+	if !strings.Contains(out, want) {
+		t.Fatalf("gateway render:\n%s", out)
+	}
+	if strings.Contains(out, "mirror.example") {
+		t.Fatalf("gateway render should not bake a mirror directly:\n%s", out)
+	}
+	// hosts_ip alone is enough to route GitHub through the gateway (upstream/hosts work without mirrors).
+	cfg.Mirrors = false
+	if err := ApplyMise(cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(MiseConfFile()); err != nil {
+		t.Fatalf("gateway conf not written: %v", err)
+	}
+	if got := RenderMise(cfg, nil); !strings.Contains(got, "/__omm/github/https://github.com/") {
+		t.Fatalf("hosts-only render:\n%s", got)
+	}
+	// Turning both helpers off removes the managed file.
+	cfg.HostsIP = false
+	if err := ApplyMise(cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(MiseConfFile()); err == nil {
+		t.Fatal("conf not removed when both helpers are off")
+	}
+}
+
+func TestGatewayFallbackOrder(t *testing.T) {
+	const target = "http://fake.github.test:1/file"
+	var mirrorCalls int
+	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mirrorCalls++
+		io.WriteString(w, "mirror-ok")
+	}))
+	defer mirror.Close()
+
+	// 1) hosts entry exists but its IP/port fails -> must fall back to the GitHub mirror.
+	p := &Proxy{
+		Hosts:   Hosts{"fake.github.test": {"127.0.0.1"}},
+		Mirrors: []string{mirror.URL},
+	}
+	px := httptest.NewServer(p)
+	defer px.Close()
+	resp, err := http.Get(px.URL + GatewayPrefix + target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || string(body) != "mirror-ok" || mirrorCalls != 1 {
+		t.Fatalf("hosts failure fallback: status=%d body=%q mirrorCalls=%d", resp.StatusCode, body, mirrorCalls)
+	}
+
+	// 2) a working upstream proxy wins over hosts and mirror.
+	var upstreamCalls int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		io.WriteString(w, "upstream-ok")
+	}))
+	defer upstream.Close()
+	hostTarget := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "host-ok")
+	}))
+	defer hostTarget.Close()
+	targetURL, _ := url.Parse(hostTarget.URL)
+	hostTargetURL := "http://fake.github.test:" + targetURL.Port() + "/file"
+	p2 := &Proxy{
+		Hosts:    Hosts{"fake.github.test": {"127.0.0.1"}},
+		Upstream: upstream.URL,
+		Mirrors:  []string{mirror.URL},
+	}
+	px2 := httptest.NewServer(p2)
+	defer px2.Close()
+	resp2, err := http.Get(px2.URL + GatewayPrefix + hostTargetURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body2, _ := io.ReadAll(resp2.Body)
+	resp2.Body.Close()
+	if resp2.StatusCode != 200 || string(body2) != "upstream-ok" || upstreamCalls != 1 {
+		t.Fatalf("upstream priority: status=%d body=%q upstreamCalls=%d", resp2.StatusCode, body2, upstreamCalls)
+	}
+
+	// 3) without upstream, a working hosts IP is used before the mirror.
+	p3 := &Proxy{
+		Hosts:   Hosts{"fake.github.test": {"127.0.0.1"}},
+		Mirrors: []string{mirror.URL},
+	}
+	px3 := httptest.NewServer(p3)
+	defer px3.Close()
+	resp3, err := http.Get(px3.URL + GatewayPrefix + hostTargetURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body3, _ := io.ReadAll(resp3.Body)
+	resp3.Body.Close()
+	if resp3.StatusCode != 200 || string(body3) != "host-ok" || mirrorCalls != 1 {
+		t.Fatalf("hosts priority: status=%d body=%q mirrorCalls=%d", resp3.StatusCode, body3, mirrorCalls)
+	}
+}

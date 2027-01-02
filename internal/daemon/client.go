@@ -74,6 +74,11 @@ type JobRef struct {
 	Error  string `json:"error"`
 }
 
+// Reconcile asks a running daemon to re-read config and re-apply its network plan.
+func (c *Client) Reconcile(ctx context.Context) error {
+	return c.do(ctx, http.MethodPost, "/api/reconcile", map[string]any{}, nil)
+}
+
 // Submit POSTs a job-creating request and follows the job's log to w until it finishes.
 func (c *Client) Submit(ctx context.Context, path string, body any, w io.Writer) error {
 	var j JobRef

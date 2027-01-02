@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -146,10 +148,35 @@ func TestManageEndpointsValidate(t *testing.T) {
 		{"POST", "/api/buckets", `{"action":"zzz","name":"x"}`, 400},
 		{"POST", "/api/cache/clean", `{"items":["nope"]}`, 400},
 		{"GET", "/api/buckets", "", 200},
+		{"POST", "/api/install", `{"spec":"aqua:o/r","local":true,"dir":"relative"}`, 400},
+		{"POST", "/api/uninstall", `{"specs":["ripgrep"],"local":true,"dir":"relative"}`, 400},
 	}
 	for _, c := range cases {
 		if got := do(h, c.method, c.path, "127.0.0.1:7788", hdr, c.body).Code; got != c.want {
 			t.Errorf("%s %s %s: got %d want %d", c.method, c.path, c.body, got, c.want)
 		}
+	}
+}
+
+func TestProjectDir(t *testing.T) {
+	dir := t.TempDir()
+	if got, err := projectDir(dir); err != nil || got != filepath.Clean(dir) {
+		t.Fatalf("valid dir: got %q err %v", got, err)
+	}
+	if got, err := projectDir(""); err != nil || got != "" {
+		t.Fatalf("empty dir: got %q err %v", got, err)
+	}
+	if _, err := projectDir("relative/path"); err == nil {
+		t.Fatal("relative directory must be rejected")
+	}
+	if _, err := projectDir(filepath.Join(dir, "missing")); err == nil {
+		t.Fatal("missing directory must be rejected")
+	}
+	f := filepath.Join(dir, "file")
+	if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projectDir(f); err == nil {
+		t.Fatal("file must be rejected")
 	}
 }

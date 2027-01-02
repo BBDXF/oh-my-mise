@@ -102,7 +102,18 @@ func Run(ctx context.Context, cfg config.Config, q string, opt Options, logf ref
 }
 
 func miseRows(ctx context.Context, cfg config.Config, q string, opt Options, haveScoop bool, scoop *source.Scoop, brew *source.Brew) []Row {
-	cmd, err := mise.Command(ctx, cfg, "search", q)
+	tokens := strings.Fields(strings.ToLower(strings.TrimSpace(q)))
+	miseQuery := strings.TrimSpace(q)
+	if len(tokens) > 1 {
+		// mise search takes a single tool name; query with the most specific token and filter locally.
+		miseQuery = tokens[0]
+		for _, t := range tokens[1:] {
+			if len(t) > len(miseQuery) {
+				miseQuery = t
+			}
+		}
+	}
+	cmd, err := mise.Command(ctx, cfg, "search", miseQuery)
 	if err != nil {
 		return nil
 	}
@@ -125,6 +136,9 @@ func miseRows(ctx context.Context, cfg config.Config, q string, opt Options, hav
 		if d := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), name)); d != name {
 			r.Desc = d
 		}
+		if !matchesTokens(strings.ToLower(r.Name+" "+r.Desc), tokens) {
+			continue
+		}
 		enrich(&r, scoop, brew)
 		rows = append(rows, r)
 	}
@@ -132,6 +146,16 @@ func miseRows(ctx context.Context, cfg config.Config, q string, opt Options, hav
 		resolveLatest(ctx, cfg, rows)
 	}
 	return rows
+}
+
+// matchesTokens reports whether every whitespace-separated query token appears in text.
+func matchesTokens(text string, tokens []string) bool {
+	for _, t := range tokens {
+		if !strings.Contains(text, t) {
+			return false
+		}
+	}
+	return len(tokens) > 0
 }
 
 // enrich fills the version (and a missing description) from the brew then scoop index when the names match.

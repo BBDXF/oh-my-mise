@@ -267,8 +267,22 @@ func (b *Brew) Search(_ context.Context, q string, limit int) ([]Package, error)
 	}, q, limit), nil
 }
 
+// matchAll reports whether every whitespace-separated token of a lower-cased query occurs in text.
+func matchAll(text string, tokens []string) bool {
+	for _, t := range tokens {
+		if !strings.Contains(text, t) {
+			return false
+		}
+	}
+	return len(tokens) > 0
+}
+
 func rankPackages(n int, at func(i int) (name, desc string, p Package), q string, limit int) []Package {
-	q = strings.ToLower(q)
+	q = strings.ToLower(strings.TrimSpace(q))
+	tokens := strings.Fields(q)
+	if len(tokens) == 0 {
+		return nil
+	}
 	type hit struct {
 		p     Package
 		score int
@@ -277,6 +291,7 @@ func rankPackages(n int, at func(i int) (name, desc string, p Package), q string
 	for i := 0; i < n; i++ {
 		name, desc, p := at(i)
 		nl := strings.ToLower(name)
+		dl := strings.ToLower(desc)
 		s := 0
 		switch {
 		case nl == q:
@@ -285,7 +300,9 @@ func rankPackages(n int, at func(i int) (name, desc string, p Package), q string
 			s = 3
 		case strings.Contains(nl, q):
 			s = 2
-		case strings.Contains(strings.ToLower(desc), q):
+		case matchAll(nl, tokens): // multi-word: all tokens in the name (e.g. "fira code" -> fonts-firacode)
+			s = 2
+		case matchAll(nl+" "+dl, tokens):
 			s = 1
 		}
 		if s > 0 {

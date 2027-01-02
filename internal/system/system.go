@@ -29,7 +29,14 @@ type Manager struct {
 // All known managers in detection priority order.
 func All() []Manager {
 	return []Manager{
-		{"apt", "apt-cache", func(q string) []string { return []string{"apt-cache", "search", "--names-only", q} }, parseApt,
+		{"apt", "apt-cache", func(q string) []string {
+			fields := strings.Fields(q)
+			if len(fields) > 1 {
+				// `--names-only` takes a single name pattern; multi-word queries search names and descriptions.
+				return append([]string{"apt-cache", "search"}, fields...)
+			}
+			return []string{"apt-cache", "search", "--names-only", q}
+		}, parseApt,
 			func(n string) string { return "sudo apt install " + n }},
 		{"dnf", "dnf", func(q string) []string { return []string{"dnf", "-q", "search", q} }, parseDnf,
 			func(n string) string { return "sudo dnf install " + n }},
@@ -91,22 +98,38 @@ func (m Manager) Search(ctx context.Context, q string, limit int) ([]Package, er
 	return pk, nil
 }
 
-// rank: exact name, prefix, then the rest (stable).
+// rank: exact name, prefix, then names containing all query tokens, then description matches (stable).
 func rank(p []Package, q string) []Package {
-	q = strings.ToLower(q)
-	var a, b, c []Package
+	q = strings.ToLower(strings.TrimSpace(q))
+	tokens := strings.Fields(q)
+	if len(tokens) == 0 {
+		return p
+	}
+	var a, b, c, d []Package
 	for _, x := range p {
 		n := strings.ToLower(x.Name)
+		hay := n + " " + strings.ToLower(x.Desc)
 		switch {
 		case n == q:
 			a = append(a, x)
 		case strings.HasPrefix(n, q):
 			b = append(b, x)
-		default:
+		case matchAll(n, tokens), matchAll(hay, tokens):
 			c = append(c, x)
+		default:
+			d = append(d, x)
 		}
 	}
-	return append(append(a, b...), c...)
+	return append(append(append(a, b...), c...), d...)
+}
+
+func matchAll(text string, tokens []string) bool {
+	for _, t := range tokens {
+		if !strings.Contains(text, t) {
+			return false
+		}
+	}
+	return len(tokens) > 0
 }
 
 // Exact returns packages whose name equals q exactly (used to offer install hints).

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.0 (2027-01-02)
+- Network plan A for `hosts_ip`: mise GitHub downloads go through the local gateway (`http://127.0.0.1:7789/__omm/github/...`) with a fixed chain `upstream proxy > hosts IP > healthy GitHub mirrors`; when hosts fails it automatically falls back to mirrors instead of direct. Effective upstream resolves from `net.upstream_proxy` or inherited `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`; mise proxy env is unified to the gateway with loopback `NO_PROXY`; local proxy supports HTTP/SOCKS5 upstreams and hot-reloads hosts/mirrors.
+- Bootstrap without direct GitHub: built-in seed mirrors plus a source fallback chain (`upstream > hosts > mirrors > direct`) for mirror lists, hosts lists, `omm setup` release metadata and the mise archive. Single-mirror metadata is allowed by default; opt-in `net.verify_metadata` (two-mirror agreement) and `net.verify_checksums` (mise archive SHA256) restore stricter checks. GitHub tokens are never forwarded to mirrors.
+- Daemon/CLI/Web network state: `POST /api/reconcile` plus CLI notifications apply config/network changes immediately; status API and Web panel show effective upstream, gateway route, unified mise proxy env and mirror fallback; setup refreshes hosts when `hosts_ip` is enabled.
+- Web GUI: search results open the detail modal; local install/uninstall has a project-scope selector with an explicit project directory; version picker toggles between list and manual input without layout jumps; job console shows real job status and reconnect state; Linux native-window errors now explain the required `omm-gui` helper and GTK/WebKit runtime libraries.
+- Search and commands: multi-word queries in mise search, brew index and system package managers; apt multi-word search avoids `--names-only`; `omm uninstall` runs `unuse` + `prune` unless `--keep-config`; Web install/uninstall APIs accept a project directory for local operations.
+
 ## v0.3.0 (2027-01-01)
 - Every non-omm command is passed to the portable mise (`omm run`, `omm tasks`, `omm use`, `omm set`, `omm trust`, `omm prune`, ...), with omm's isolated dirs, mirrors and the scoop plugin; `omm install` without arguments = `mise install`; `omm usage` prints the guide, also shown in the Web GUI (使用说明).
 - `omm-gui` now has a system-tray icon (open window, refresh caches, check for updates, quit); closing the window keeps the tray. `omm-gui --no-tray` = plain window. On desktops without a tray host (stock GNOME) it falls back to a plain window. Unverified on real desktops.

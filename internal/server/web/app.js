@@ -49,9 +49,9 @@ window.addEventListener('hashchange', () => go(location.hash.slice(2)));
 
 // 其他屏幕发起的任务：跳到「任务」并打开日志。
 bus.on('go', ({ tab }) => go(tab));
-bus.on('open-job', ({ id, title }) => {
+bus.on('open-job', ({ id, title, job }) => {
   go('jobs');
-  screens.jobs.open(id, title);
+  screens.jobs.open(id, title, job);
 });
 
 // 任何 401 都显示登录横幅。
@@ -78,7 +78,7 @@ initBtn.addEventListener('click', async () => {
   try {
     const job = await api('/setup', { method: 'POST', body: { force: false } });
     bus.emit('job-started', job);
-    bus.emit('open-job', { id: job.id, title: 'setup' });
+    bus.emit('open-job', { id: job.id, title: 'setup', job });
   } catch (e) {
     initBanner.querySelectorAll('.state-error').forEach(n => n.remove());
     initBanner.append(el('span', { class: 'state state-error', text: e.message }));

@@ -4,6 +4,7 @@
 import { el, badge, table, bus, openModal, confirmDialog } from '../util.js';
 import { api } from '../api.js';
 import { openInfo } from '../info.js';
+import { projectScope } from '../project.js';
 
 const stateEl = document.getElementById('tools-state');
 const resultsEl = document.getElementById('tools-results');
@@ -85,7 +86,7 @@ function upgradeBtn(name) {
 async function submitUpgrade(specs, title) {
   const job = await api('/upgrade', { method: 'POST', body: { specs } });
   bus.emit('job-started', job);
-  bus.emit('open-job', { id: job.id, title });
+  bus.emit('open-job', { id: job.id, title, job });
 }
 
 async function checkUpdates() {
@@ -118,12 +119,13 @@ function uninstallBtn(tool) {
 
 function askUninstall(tool) {
   const keepBox = el('input', { type: 'checkbox' });
-  const localBox = el('input', { type: 'checkbox' });
+  const scope = projectScope();
+  keepBox.addEventListener('change', () => scope.setDisabled(keepBox.checked));
   const body = el('div', {}, [
     el('p', { style: 'margin:0' }, ['卸载 ', el('span', { class: 'mono', text: tool.name }),
       tool.version ? el('span', { class: 'dim' }, ['（' + tool.version + '）']) : null]),
     el('label', { class: 'check' }, [keepBox, '仅删除安装、保留配置']),
-    el('label', { class: 'check' }, [localBox, '仅当前项目']),
+    scope.el,
   ]);
   const cancel = el('button', { type: 'button', class: 'btn', text: '取消' });
   const ok = el('button', { type: 'button', class: 'btn btn-danger', text: '卸载' });
@@ -132,16 +134,20 @@ function askUninstall(tool) {
   ok.addEventListener('click', async () => {
     ok.disabled = true;
     cancel.disabled = true;
+    ok.textContent = '提交中…';
+    const keep = keepBox.checked;
+    const { local, dir } = keep ? { local: false, dir: '' } : scope.value();
     try {
       const job = await api('/uninstall', { method: 'POST', body: {
-        specs: [tool.name], keep_config: keepBox.checked, local: localBox.checked,
+        specs: [tool.name], keep_config: keep, local, dir,
       } });
       m.close();
       bus.emit('job-started', job);
-      bus.emit('open-job', { id: job.id, title: 'uninstall ' + tool.name });
+      bus.emit('open-job', { id: job.id, title: 'uninstall ' + tool.name, job });
     } catch (e) {
       ok.disabled = false;
       cancel.disabled = false;
+      ok.textContent = '卸载';
       body.append(el('p', { class: 'state state-error', text: e.message }));
     }
   });

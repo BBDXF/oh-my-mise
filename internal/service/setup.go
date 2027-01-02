@@ -20,21 +20,17 @@ func Setup(ctx context.Context, cfg config.Config, force bool, w io.Writer) erro
 	if err := os.MkdirAll(config.Home(), 0o755); err != nil {
 		return err
 	}
-	if cfg.Net.Mirrors {
-		if err := ApplyMirrors(ctx, cfg, false, w); err != nil {
+	if err := ApplyMirrors(ctx, cfg, false, w); err != nil {
+		fmt.Fprintln(w, "warning:", err)
+	}
+	if cfg.Net.HostsIP {
+		if _, err := netx.FetchHosts(ctx, cfg.Net); err != nil {
 			fmt.Fprintln(w, "warning:", err)
 		}
 	}
 	bin, err := mise.Find(cfg)
 	if err != nil || force {
-		rewrite := func(s string) string { return s }
-		if cfg.Net.Mirrors {
-			if res, ok := netx.LoadResult(); ok {
-				best := netx.Usable(res, cfg.Net.MirrorMax)
-				rewrite = func(s string) string { return netx.Rewrite(cfg.Net, best, s) }
-			}
-		}
-		bin, err = mise.Setup(ctx, cfg, rewrite, func(f string, a ...any) { fmt.Fprintf(w, f+"\n", a...) })
+		bin, err = mise.Setup(ctx, cfg, func(f string, a ...any) { fmt.Fprintf(w, f+"\n", a...) })
 		if err != nil {
 			return err
 		}

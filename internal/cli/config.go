@@ -48,6 +48,7 @@ func configCmd() *cobra.Command {
 			if err := cfg.Save(); err != nil {
 				return err
 			}
+			notifyDaemonReconcile(c.Context())
 			switch {
 			case a[0] == "net.mirrors":
 				return applyMirrors(c, cfg, cfg.Net.Mirrors)

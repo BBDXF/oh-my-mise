@@ -43,6 +43,14 @@ func netCmd() *cobra.Command {
 		}
 		w := c.OutOrStdout()
 		fmt.Fprintf(w, "mirrors: %v   hosts_ip: %v   upstream_proxy: %q\n", cfg.Net.Mirrors, cfg.Net.HostsIP, cfg.Net.UpstreamProxy)
+		if up, src := netx.UpstreamProxy(cfg.Net); up != "" {
+			fmt.Fprintf(w, "effective upstream: %s (%s)\n", up, src)
+		} else {
+			fmt.Fprintln(w, "effective upstream: none (direct)")
+		}
+		if cfg.Net.HostsIP {
+			fmt.Fprintf(w, "github gateway: %s (upstream > hosts > mirrors)\n", netx.GatewayBase(cfg.Net))
+		}
 		if _, err := os.Stat(netx.MiseConfFile()); err == nil {
 			fmt.Fprintln(w, "mise conf:", netx.MiseConfFile())
 		}
@@ -76,11 +84,12 @@ func netCmd() *cobra.Command {
 			if err := cfg.Save(); err != nil {
 				return err
 			}
+			notifyDaemonReconcile(c.Context())
 			if a[0] == "mirrors" {
 				return applyMirrors(c, cfg, on)
 			}
 			if on {
-				fmt.Fprintln(c.OutOrStdout(), "hosts_ip enabled: run `omm net proxy` (omm-run mise commands then use it via HTTPS_PROXY)")
+				fmt.Fprintln(c.OutOrStdout(), "hosts_ip enabled: mise GitHub downloads use the local gateway (upstream > hosts > mirrors); start the daemon or run `omm net proxy`")
 			}
 			return nil
 		}})
@@ -96,8 +105,24 @@ func netCmd() *cobra.Command {
 		if err != nil {
 			fmt.Fprintln(w, "warning:", err)
 		}
-		fmt.Fprintf(w, "%d hosts loaded; proxy on http://%s (set HTTPS_PROXY to it)\n", len(hosts), cfg.Net.ProxyListen)
-		p := &netx.Proxy{Hosts: hosts, Upstream: cfg.Net.UpstreamProxy, Log: func(f string, a ...any) { fmt.Fprintf(w, f+"\n", a...) }}
+		up, src := netx.UpstreamProxy(cfg.Net)
+		upDesc := "direct"
+		if up != "" {
+			upDesc = "upstream " + up + " (" + src + ")"
+		}
+		fmt.Fprintf(w, "%d hosts loaded; gateway on %s; %s; fallback order: upstream > hosts > mirrors\n", len(hosts), netx.LocalProxyURL(cfg.Net), upDesc)
+		p := &netx.Proxy{
+			Hosts:    hosts,
+			Upstream: up,
+			Log:      func(f string, a ...any) { fmt.Fprintf(w, f+"\n", a...) },
+			MirrorSource: func() []string {
+				c, err := config.Load()
+				if err != nil {
+					return nil
+				}
+				return netx.GatewayMirrorURLs(c.Net)
+			},
+		}
 		srv := &http.Server{Addr: cfg.Net.ProxyListen, Handler: p}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()

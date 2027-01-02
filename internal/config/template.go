@@ -61,6 +61,8 @@ hosts_ip = false    # use the local CONNECT proxy with GitHub IP override ('omm 
 hosts_source = "https://raw.hellogithub.com/hosts.json"
 proxy_listen = "127.0.0.1:7789"
 upstream_proxy = "" # chain through your existing proxy, e.g. "http://127.0.0.1:7890"
+verify_metadata = false   # require two mirrors to agree on GitHub release metadata when setup uses a mirror
+verify_checksums = false  # verify the downloaded mise archive SHA256 before installing
 
 [web]
 listen = "127.0.0.1:7788"

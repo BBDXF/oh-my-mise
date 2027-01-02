@@ -73,16 +73,16 @@ function render() {
     { label: '错误', cell: j => j.error
         ? el('span', { class: 'desc', text: j.error, title: j.error }) : '—' },
   ], jobs, {
-    onRowClick: j => open(j.id, j.title),
+    onRowClick: j => open(j.id, j.title, j),
     rowClass: j => (j.id === selectedId ? 'is-sel' : ''),
   }));
 }
 
-function open(id, title) {
+function open(id, title, job) {
   selectedId = id;
   consolePanel.hidden = false;
   split.classList.add('has-side');
-  con.open(id, title);
+  con.open(id, title, job);
   render();
 }
 

@@ -49,6 +49,13 @@ func TestTemplateMatchesDefaults(t *testing.T) {
 	}
 }
 
+func TestNetVerificationDefaultsOff(t *testing.T) {
+	d := Default()
+	if d.Net.VerifyMetadata || d.Net.VerifyChecksums {
+		t.Fatalf("verification checks should be opt-in: metadata=%v checksums=%v", d.Net.VerifyMetadata, d.Net.VerifyChecksums)
+	}
+}
+
 func TestHomeOrder(t *testing.T) {
 	t.Setenv("OMM_HOME", "/x/y")
 	if Home() != "/x/y" {

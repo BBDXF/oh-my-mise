@@ -1,6 +1,9 @@
 package system
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParsers(t *testing.T) {
 	apt := parseApt("ripgrep - Recursively searches directories for a regex pattern\nripgrep-all - wrapper\n")
@@ -36,5 +39,30 @@ func TestRankExact(t *testing.T) {
 	}
 	if len(Exact(p, "RipGrep")) != 1 {
 		t.Error("exact")
+	}
+}
+
+func TestAptMultiWordSearchArgs(t *testing.T) {
+	apt := All()[0]
+	if got := strings.Join(apt.search("fonts"), " "); got != "apt-cache search --names-only fonts" {
+		t.Errorf("single word: %q", got)
+	}
+	if got := strings.Join(apt.search("noto sans"), " "); got != "apt-cache search noto sans" {
+		t.Errorf("multi word: %q", got)
+	}
+}
+
+func TestRankMultiWord(t *testing.T) {
+	p := rank([]Package{
+		{Name: "fonts-cascadia-code", Desc: "monospaced font"},
+		{Name: "fonts-firacode", Desc: "ligatures"},
+		{Name: "ripgrep", Desc: "fast grep"},
+		{Name: "some-font", Desc: "fira code support"},
+	}, "fira code")
+	if p[0].Name != "fonts-firacode" {
+		t.Errorf("rank: %+v", p)
+	}
+	if p[1].Name != "some-font" {
+		t.Errorf("description match should come before unmatched: %+v", p)
 	}
 }

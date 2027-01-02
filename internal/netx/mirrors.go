@@ -21,7 +21,7 @@ import (
 type Mirror struct {
 	ID        string    `json:"id"`
 	URL       string    `json:"url"`
-	Source    string    `json:"source"` // "manual" | "list"
+	Source    string    `json:"source"` // "manual" | "list" | "cache" | "seed"
 	ListMS    int       `json:"list_ms,omitempty"`
 	OK        bool      `json:"ok"`
 	Verified  bool      `json:"verified"`   // raw content matched the known file
@@ -70,16 +70,32 @@ func Candidates(ctx context.Context, cfg config.Net) ([]Mirror, error) {
 	}
 	if cfg.MirrorSource != "" {
 		var lf listFile
-		if err := getJSON(ctx, cfg.MirrorSource, cfg.Timeout(), &lf); err != nil {
+		fetched := false
+		if _, err := FetchSourceJSON(ctx, cfg, cfg.MirrorSource, &lf); err != nil {
+			if len(out) == 0 {
+				// Bootstrap: when the remote list is unreachable (e.g. raw.githubusercontent.com is
+				// blocked and no proxy/hosts entry worked), fall back to cached healthy mirrors and
+				// built-in seed mirrors. They still have to pass the normal health probe.
+				for _, u := range cachedMirrorURLs(cfg) {
+					add(Mirror{ID: u, URL: u, Source: "cache"})
+				}
+				for _, u := range seedMirrors {
+					add(Mirror{ID: u, URL: u, Source: "seed"})
+				}
+			}
 			if len(out) == 0 {
 				return nil, fmt.Errorf("mirror list %s: %w", cfg.MirrorSource, err)
 			}
+		} else {
+			fetched = true
 		}
-		for _, n := range lf.Nodes {
-			if n.Template != "{node_url}/{github_url}" || !has(n.Capabilities, "release") {
-				continue
+		if fetched {
+			for _, n := range lf.Nodes {
+				if n.Template != "{node_url}/{github_url}" || !has(n.Capabilities, "release") {
+					continue
+				}
+				add(Mirror{ID: n.ID, URL: n.URL, Source: "list", ListMS: n.LatencyMS})
 			}
-			add(Mirror{ID: n.ID, URL: n.URL, Source: "list", ListMS: n.LatencyMS})
 		}
 	}
 	return out, nil
@@ -94,11 +110,11 @@ func has(l []string, s string) bool {
 	return false
 }
 
-func getJSON(ctx context.Context, url string, to time.Duration, v any) error {
+func getJSONWith(ctx context.Context, client *http.Client, url string, to time.Duration, v any) error {
 	ctx, cancel := context.WithTimeout(ctx, to*2)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -111,11 +127,15 @@ func getJSON(ctx context.Context, url string, to time.Duration, v any) error {
 
 // ProbeOne verifies a mirror: raw content must match a known file; then a 1KB Range request on a release asset.
 func ProbeOne(ctx context.Context, m Mirror, to time.Duration) Mirror {
+	return probeOne(ctx, m, to, DirectHTTPClient())
+}
+
+func probeOne(ctx context.Context, m Mirror, to time.Duration, client *http.Client) Mirror {
 	m.ProbedAt = time.Now()
 	c, cancel := context.WithTimeout(ctx, to)
 	defer cancel()
 	start := time.Now()
-	body, status, err := fetch(c, m.URL+"/"+probeRaw, "", 4096)
+	body, status, err := fetchWith(c, client, m.URL+"/"+probeRaw, "", 4096)
 	if err != nil {
 		m.Err = err.Error()
 		return m
@@ -132,13 +152,13 @@ func ProbeOne(ctx context.Context, m Mirror, to time.Duration) Mirror {
 	m.Verified, m.OK = true, true
 	c2, cancel2 := context.WithTimeout(ctx, to)
 	defer cancel2()
-	b2, st2, err := fetch(c2, m.URL+"/"+probeRelease, "bytes=0-1023", 2048)
+	b2, st2, err := fetchWith(c2, client, m.URL+"/"+probeRelease, "bytes=0-1023", 2048)
 	// gzip magic 1f 8b proves we got the real archive, not an HTML error page
 	m.ReleaseOK = err == nil && (st2 == 206 || st2 == 200) && len(b2) >= 2 && b2[0] == 0x1f && b2[1] == 0x8b
 	return m
 }
 
-func fetch(ctx context.Context, url, rng string, max int64) ([]byte, int, error) {
+func fetchWith(ctx context.Context, client *http.Client, url, rng string, max int64) ([]byte, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, 0, err
@@ -146,7 +166,7 @@ func fetch(ctx context.Context, url, rng string, max int64) ([]byte, int, error)
 	if rng != "" {
 		req.Header.Set("Range", rng)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -162,6 +182,7 @@ func Probe(ctx context.Context, cfg config.Net) (Result, error) {
 		return Result{}, err
 	}
 	res := make([]Mirror, len(cands))
+	client := ProbeClient(cfg)
 	sem := make(chan struct{}, 8)
 	var wg sync.WaitGroup
 	for i, c := range cands {
@@ -170,7 +191,7 @@ func Probe(ctx context.Context, cfg config.Net) (Result, error) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			res[i] = ProbeOne(ctx, c, cfg.Timeout())
+			res[i] = probeOne(ctx, c, cfg.Timeout(), client)
 		}(i, c)
 	}
 	wg.Wait()
@@ -254,26 +275,38 @@ func Rewrite(cfg config.Net, best []Mirror, raw string) string {
 // MiseConfFile is the file omm owns inside mise's conf.d (mise merges it with user config).
 func MiseConfFile() string { return filepath.Join(config.MiseConf(), "conf.d", "oh-my-mise.toml") }
 
-// RenderMise renders `[settings.url_replacements]`. mise uses the first rule that changes a URL and
-// does not chain, so only the best mirror is applied per prefix; failover happens at re-probe time.
+// RenderMise renders `[settings.url_replacements]`.
+//
+// With hosts_ip enabled, GitHub URLs are routed through the local gateway so every request uses
+// the fixed chain upstream proxy > hosts IP > GitHub mirrors, with per-request failover. Without
+// hosts_ip, mirrors (if enabled) are applied directly as before.
 func RenderMise(cfg config.Net, best []Mirror) string {
 	var b strings.Builder
 	b.WriteString("# Managed by oh-my-mise (`omm net`). Do not edit; changes are overwritten.\n")
 	b.WriteString("# " + Attribution + "\n")
-	if len(best) == 0 {
+	hasRules := cfg.HostsIP || len(best) > 0
+	if !hasRules {
 		return b.String()
 	}
 	b.WriteString("[settings.url_replacements]\n")
+	if cfg.HostsIP {
+		base := GatewayBase(cfg)
+		for _, p := range cfg.Rewrite {
+			fmt.Fprintf(&b, "%q = %q\n", p, base+p)
+		}
+		return b.String()
+	}
 	for _, p := range cfg.Rewrite {
 		fmt.Fprintf(&b, "%q = %q\n", p, best[0].URL+"/"+p)
 	}
 	return b.String()
 }
 
-// ApplyMise writes (enabled) or removes (disabled/no mirrors) the managed conf.d file.
+// ApplyMise writes (enabled) or removes (disabled) the managed conf.d file.
 func ApplyMise(cfg config.Net, best []Mirror) error {
 	p := MiseConfFile()
-	if !cfg.Mirrors || len(best) == 0 {
+	enabled := cfg.HostsIP || (cfg.Mirrors && len(best) > 0)
+	if !enabled {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}

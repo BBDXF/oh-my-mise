@@ -117,7 +117,12 @@ func uninstallCmd() *cobra.Command {
 			if dc := daemon.Connect(); dc != nil {
 				return dc.Submit(c.Context(), "/api/uninstall", map[string]any{"specs": a, "keep_config": keepConfig, "local": local}, c.OutOrStdout())
 			}
-			return runMise(c, service.UnuseArgs(a, keepConfig, local)...)
+			for _, args := range service.UninstallCommands(a, keepConfig, local) {
+				if err := runMise(c, args...); err != nil {
+					return err
+				}
+			}
+			return nil
 		},
 	}, func(c *cobra.Command) {
 		c.Flags().BoolVar(&keepConfig, "keep-config", false, "only delete the installation, leave the config entry")

@@ -14,3 +14,15 @@ func TestEnrichKeepsMiseDescription(t *testing.T) {
 	}
 	_ = source.Package{}
 }
+
+func TestMatchesTokens(t *testing.T) {
+	if !matchesTokens("fonts-firacode monospaced font", []string{"fira", "code"}) {
+		t.Fatal("expected all tokens to match")
+	}
+	if matchesTokens("fonts-firacode", []string{"fira", "code", "missing"}) {
+		t.Fatal("missing token matched")
+	}
+	if matchesTokens("anything", nil) {
+		t.Fatal("empty token list must not match")
+	}
+}

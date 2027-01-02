@@ -22,7 +22,7 @@ export function openInfo(name) {
       body.append(section('brew', (info.brew || []).map(brewBlock)));
       const cands = info.candidates || [];
       body.append(section('候选方式', cands.map(c => candidateCard(c, name, (job, title) => {
-        con.open(job.id, title);
+        con.open(job.id, title, job);
         con.el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       })), cands.length ? null : '没有可用的候选'));
     } catch (e) {

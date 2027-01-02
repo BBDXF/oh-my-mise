@@ -69,7 +69,7 @@ omm update                 # force-refresh caches (scoop buckets+index, brew ind
 omm cache status           # all caches, age, size; one TTL for everything: [cache] ttl
 omm search ripgrep
 omm install ripgrep        # shows candidates, asks, then `mise use -g`
-omm net enable mirrors     # optional: GitHub mirror via mise url_replacements
+omm net enable mirrors     # optional: GitHub mirror via mise url_replacements (seed mirrors bootstrap the list and setup)
 omm versions ripgrep --last 5  # installable versions (old Scoop versions included)
 omm self-update --check    # newer omm release? (`omm self-update` verifies the sha256 and swaps the binaries)
 omm self-uninstall         # undo PATH/autostart/daemon; --purge also deletes all data

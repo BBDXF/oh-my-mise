@@ -5,6 +5,7 @@
 
 import { el, badge, copyButton, bus } from '../util.js';
 import { api } from '../api.js';
+import { projectScope } from '../project.js';
 
 /** spec -> Promise<string[]>（旧在前）。按 spec 缓存，重开面板不重复请求。 */
 const versionsCache = new Map();
@@ -39,25 +40,44 @@ export function candidateCard(c, name, onJob) {
   if (c.supported) {
     const versionInput = el('input', { class: 'version-input', type: 'text', placeholder: '版本（可选）',
       spellcheck: 'false', autocomplete: 'off' });
-    const pickBtn = el('button', { type: 'button', class: 'btn btn-small', text: '可选版本…' });
+    // 输入框与下拉框放在固定尺寸的槽位里切换，按钮与版本数提示宽度固定，避免加载/切换时布局跳动。
+    const versionSlot = el('div', { class: 'version-slot' }, [versionInput]);
+    const pickBtn = el('button', { type: 'button', class: 'btn btn-small version-pick', text: '可选版本…' });
     const hint = el('span', { class: 'version-hint' });
-    const versionBox = el('div', { class: 'version-box' }, [versionInput, pickBtn, hint]);
-    const localBox = el('input', { type: 'checkbox' });
+    const versionBox = el('div', { class: 'version-box' }, [versionSlot, pickBtn, hint]);
+    const scope = projectScope();
     const install = el('button', { type: 'button', class: 'btn btn-primary btn-small', text: '安装' });
-    let sel = null; // 加载成功后替换 pickBtn 的下拉框
+    let sel = null; // 加载后加入槽位的下拉框；与手动输入框互斥显示
 
-    /** 安装用的版本值：有下拉框时以它为准，否则用自由文本。 */
-    const currentVersion = () => (sel ? sel.value : versionInput.value.trim());
+    const setHint = (text) => { hint.textContent = text; hint.title = text; };
+    const showSelect = (on) => {
+      if (!sel) return;
+      sel.hidden = !on;
+      versionInput.hidden = on;
+      pickBtn.textContent = on ? '手动输入' : '版本列表';
+      if (on) {
+        const v = versionInput.value.trim();
+        sel.value = [...sel.options].some(o => o.value === v) ? v : '';
+      } else {
+        versionInput.value = sel.value;
+        // 不触发滚动：聚焦输入框时避免弹窗内容被浏览器滚到视野内造成跳动。
+        versionInput.focus({ preventScroll: true });
+      }
+    };
+
+    /** 安装用的版本值：下拉框显示时以它为准，否则用自由文本。 */
+    const currentVersion = () => (sel && !sel.hidden ? sel.value : versionInput.value.trim());
 
     pickBtn.addEventListener('click', async () => {
+      if (sel) { showSelect(sel.hidden); return; } // 已加载：在输入框与版本列表之间切换
       pickBtn.disabled = true;
       pickBtn.replaceChildren(el('span', { class: 'spinner' }), '加载版本…');
-      hint.textContent = '';
+      setHint('');
       try {
         const versions = await loadVersions(c.spec);
         if (!versions.length) {
           pickBtn.textContent = '可选版本…';
-          hint.textContent = '共 0 个版本';
+          setHint('共 0 个版本');
           return; // 保留输入框兜底
         }
         const newest = versions.slice(-200).reverse(); // 最新在前，最多 200 个
@@ -65,12 +85,12 @@ export function candidateCard(c, name, onJob) {
           el('option', { value: '' }, ['最新 (latest)']),
           ...newest.map(v => el('option', { value: v }, [v])),
         ]);
-        versionInput.hidden = true;
-        pickBtn.replaceWith(sel);
-        hint.textContent = '共 ' + versions.length + ' 个版本';
+        versionSlot.append(sel);
+        showSelect(true);
+        setHint('共 ' + versions.length + ' 个版本');
       } catch (e) {
         pickBtn.textContent = '可选版本…'; // 允许重试
-        hint.textContent = e.message;      // 查询失败：保留输入框兜底
+        setHint(e.message);                // 查询失败：保留输入框兜底
       } finally {
         if (!install.disabled) pickBtn.disabled = false; // 安装进行中则保持禁用
       }
@@ -78,7 +98,7 @@ export function candidateCard(c, name, onJob) {
 
     card.append(el('div', { class: 'cand-controls' }, [
       versionBox,
-      el('label', { class: 'check' }, [localBox, '仅当前项目']),
+      scope.el,
       install,
     ]));
     install.addEventListener('click', async () => {
@@ -86,11 +106,12 @@ export function candidateCard(c, name, onJob) {
       versionInput.disabled = true;
       pickBtn.disabled = true;
       if (sel) sel.disabled = true;
-      localBox.disabled = true;
+      scope.setDisabled(true);
       card.querySelector('.cand-error')?.remove();
+      const { local, dir } = scope.value();
       try {
         const job = await api('/install', { method: 'POST', body: {
-          name, spec: c.spec, version: currentVersion(), local: localBox.checked,
+          name, spec: c.spec, version: currentVersion(), local, dir,
         } });
         bus.emit('job-started', job);
         onJob?.(job, 'install ' + c.spec);
@@ -100,7 +121,7 @@ export function candidateCard(c, name, onJob) {
         versionInput.disabled = false;
         pickBtn.disabled = false;
         if (sel) sel.disabled = false;
-        localBox.disabled = false;
+        scope.setDisabled(false);
       }
     });
   } else {
