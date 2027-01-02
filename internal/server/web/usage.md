@@ -18,6 +18,13 @@ omm gui                   # 本界面（原生窗口）；omm serve 在浏览器
 > → `github  freelensapp/freelens`；`omm install <名>` 候选不足时同样给出 `github:owner/repo` 候选。
 > `omm config set search.github_min_results 0` 可改为总是搜索。请求走与网关一致的回退链，
 > `GITHUB_TOKEN` 不会发送给第三方镜像。
+>
+> **`github:owner/repo` 到底装哪个？** 由 mise 的 github 后端决定，每次只自动挑选**一个**资产（须匹配当前
+> OS/架构、可执行名匹配）。优先级：① 原生归档（tar.gz / tar.xz / tar.zst / tar.bz2 / zip，下载后解压）；
+> ② 单文件可执行（AppImage / .jar / .phar / .pyz / .exe，直接落地可执行文件）；③ `.deb` / `.rpm` / `.msi` /
+> `.dmg` / `.pkg` / `.apk` 等**系统安装包默认不会自动选中**——release 只发这些格式时会失败。校验和、签名、
+> SBOM 也不会被选中。要锁定具体格式，在项目 `mise.toml` 的
+> `[tool.options."github:owner/repo"]` 下设置 `asset_pattern = "*.tar.gz"`（或 `url` + `format`）。
 
 ## 两类命令
 

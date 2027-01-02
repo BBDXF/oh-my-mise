@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.4.2
+- Documentation: explain which GitHub release asset mise's `github:` backend actually installs (native archives like tar.gz/zip first, single-file binaries like AppImage second, system installers `.deb`/`.rpm`/`.msi`/`.dmg` never auto-selected) plus how to pin one via `[tool.options."github:owner/repo"] asset_pattern`. Added to `docs/tutorial.md` and the Web usage guide (embedded `usage.md`).
+
 ## v0.4.1
 - GitHub official repository search (`api.github.com/search/repositories`) as a **regular search source**, gated by the new `search.github_min_results` threshold (default `10`: run it when the other sources return fewer results; `0` = always; `--source github` forces it). `omm install` falls back to `github:owner/repo` candidates with exact-name match (confidence 80) and release-asset checks when nothing local matched, with dedup against existing candidates.
 - Requests reuse the unified fallback chain (upstream proxy > hosts IP > mirrors > direct) and never forward `GITHUB_TOKEN` to third-party mirrors; GitHub 403 rate-limits print a `GITHUB_TOKEN` hint. Documentation (`docs/tutorial.md`, Web usage guide, README) updated.
