@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.4.3
+- The Web GUI never serves the page itself anymore: `omm gui` and the `omm-gui` tray/window now connect to a real `omm` server (reusing a running daemon, otherwise starting a short-lived `omm serve` child for the window's lifetime). The GUI therefore always shows exactly the content the `omm` binary provides, regardless of how old the omm-gui build is — no more duplicate embedded web copy being served. `gui.EnsureServer` centralizes reuse-or-spawn plus lifecycle cleanup.
+
 ## v0.4.2
 - Documentation: explain which GitHub release asset mise's `github:` backend actually installs (native archives like tar.gz/zip first, single-file binaries like AppImage second, system installers `.deb`/`.rpm`/`.msi`/`.dmg` never auto-selected) plus how to pin one via `[tool.options."github:owner/repo"] asset_pattern`. Added to `docs/tutorial.md` and the Web usage guide (embedded `usage.md`).
 

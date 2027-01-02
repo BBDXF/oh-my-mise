@@ -16,6 +16,7 @@ import (
 	"fyne.io/systray"
 	"github.com/BBDXF/oh-my-mise/internal/config"
 	"github.com/BBDXF/oh-my-mise/internal/daemon"
+	"github.com/BBDXF/oh-my-mise/internal/gui"
 	"github.com/BBDXF/oh-my-mise/internal/refresh"
 	"github.com/BBDXF/oh-my-mise/internal/selfupdate"
 )
@@ -27,8 +28,9 @@ type Options struct {
 	OpenOnStart bool
 }
 
-// Run blocks until the user picks "退出" (or the process is interrupted). If no daemon was running it serves
-// in-process and shuts the server down on exit; an existing daemon is left running.
+// Run blocks until the user picks "退出" (or the process is interrupted). The web is served by a real
+// `omm` server: an existing daemon is reused, otherwise a short-lived `omm serve` child is started and
+// stopped with this process (an existing daemon is left running).
 func Run(ctx context.Context, o Options) error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -37,31 +39,19 @@ func Run(ctx context.Context, o Options) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	owned := false
-	errc := make(chan error, 1)
-	if _, ok := daemon.Running(); !ok {
-		owned = true
-		go func() { errc <- daemon.Run(ctx, o.Version, "127.0.0.1:0", o.Logf) }()
+	_, owned, stop, err := gui.EnsureServer(ctx, o.Version, o.Logf)
+	if err != nil {
+		if o.Logf != nil {
+			o.Logf("start the omm server: %v", err)
+		}
+		owned, stop = false, func() {} // tray still runs; window/refresh will report "server not ready"
 	}
 	t := &trayApp{exe: exe, o: o, ctx: ctx, cancel: cancel}
-	go func() {
-		select {
-		case e := <-errc:
-			if e != nil && o.Logf != nil {
-				o.Logf("server stopped: %v", e)
-			}
-			systray.Quit()
-		case <-ctx.Done():
-			systray.Quit()
-		}
-	}()
+	var stopOnce sync.Once
 	systray.Run(t.onReady, func() {
 		cancel()
 		if owned {
-			select {
-			case <-errc:
-			default:
-			}
+			stopOnce.Do(stop)
 		}
 	})
 	return nil
